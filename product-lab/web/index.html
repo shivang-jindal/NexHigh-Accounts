@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Nex Product Lab — local build console for Exchange, Verify, Relay and the device telemetry contract.">
+  <title>Nex Product Lab</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/auth.css">
+</head>
+<body>
+  <section class="auth-gate" id="authGate">
+    <div class="auth-card">
+      <span class="kicker">NEX / LOCAL ACCESS</span>
+      <h1 id="authTitle">Sign in to Product Lab</h1>
+      <p id="authHint">Use a configured local account. On first run, create the administrator account.</p>
+      <form id="authForm">
+        <label>Tenant<input id="authTenant" required value="books-co" autocomplete="organization"></label>
+        <label>User ID<input id="authUser" required value="admin-1" autocomplete="username"></label>
+        <label>Password<input id="authPassword" type="password" required autocomplete="current-password"></label>
+        <button class="primary" id="authSubmit" type="submit">Continue</button>
+      </form>
+      <div class="auth-error" id="authError" role="alert"></div>
+    </div>
+  </section>
+
+  <div class="shell hidden" id="appShell">
+    <header class="topbar">
+      <div>
+        <span class="kicker">NEX / PRODUCT LAB</span>
+        <h1>Operational software, made accountable.</h1>
+        <p>Local build console for Exchange, Verify, Relay, and the device telemetry contract.</p>
+      </div>
+      <div class="status"><span class="status-dot"></span><span id="serviceStatus">Checking local service…</span></div>
+    </header>
+
+    <section class="identity card">
+      <div>
+        <span class="kicker">ACTIVE ACTOR</span>
+        <strong id="actorLabel">seller-co / seller</strong>
+        <small>Requests are always sent with an explicit tenant and role.</small>
+      </div>
+      <div class="identity-grid">
+        <input id="tenant" aria-label="Tenant" value="seller-co" placeholder="Tenant">
+        <input id="user" aria-label="User" value="operator-1" placeholder="User">
+        <select id="role" aria-label="Role">
+          <option>seller</option><option>buyer</option><option>owner</option><option>reviewer</option>
+          <option>admin</option><option>operator</option><option>supervisor</option>
+        </select>
+      </div>
+    </section>
+
+    <nav class="tabs" aria-label="Product areas">
+      <button class="tab active" data-panel="exchange">NexFlow Exchange</button>
+      <button class="tab" data-panel="verify">NexLedger Verify</button>
+      <button class="tab" data-panel="relay">NexField Relay</button>
+      <button class="tab" data-panel="hardware">Hardware contract</button>
+    </nav>
+
+    <main>
+      <section class="panel active" id="exchange">
+        <div class="panel-head">
+          <div>
+            <span class="kicker">ORDER HANDOFF</span>
+            <h2>Exchange a commitment, not a screenshot.</h2>
+            <p>Create a controlled order snapshot and keep exceptions attached to the source.</p>
+          </div>
+          <span class="pill">source-of-truth aware</span>
+        </div>
+        <div class="grid two">
+          <form class="card form" id="exchangeForm">
+            <h3>Create order snapshot</h3>
+            <label>Source order reference<input name="sourceOrderRef" required value="SO-LAB-001"></label>
+            <label>Buyer tenant<input name="buyerTenantId" required value="buyer-co"></label>
+            <label>SKU<input name="sku" required value="FAB-01"></label>
+            <label>Quantity<input name="quantity" type="number" min="1" value="10" required></label>
+            <button class="primary">Create and publish</button>
+          </form>
+          <div class="card result">
+            <div class="result-head">
+              <h3>Current order</h3>
+              <button class="quiet" type="button" id="exchangeAudit">Audit pack</button>
+            </div>
+            <pre id="exchangeOutput">No order created yet.</pre>
+            <div class="action-row">
+              <button class="quiet" type="button" id="exchangeConfirm">Confirm as buyer</button>
+              <button class="quiet" type="button" id="exchangeHandoff">Record handoff</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="verify">
+        <div class="panel-head">
+          <div>
+            <span class="kicker">MONTHLY CLOSE</span>
+            <h2>Close with evidence attached.</h2>
+            <p>Move a period through observation, review, approval, and lock.</p>
+          </div>
+          <span class="pill amber">review required</span>
+        </div>
+        <div class="grid two">
+          <form class="card form" id="verifyForm">
+            <h3>Start close period</h3>
+            <label>Period<input name="period" type="month" value="2026-11" required></label>
+            <label>Reviewer ID<input name="reviewerId" value="reviewer-1" required></label>
+            <label>Control title<input name="title" value="Bank reconciliation" required></label>
+            <label>Threshold<input name="threshold" type="number" min="0" step="0.01" value="1"></label>
+            <button class="primary">Create close workspace</button>
+          </form>
+          <div class="card result">
+            <div class="result-head">
+              <h3>Close state</h3>
+              <button class="quiet" type="button" id="verifyLock">Lock after approval</button>
+            </div>
+            <pre id="verifyOutput">No period created yet.</pre>
+            <div class="action-row">
+              <button class="quiet" type="button" id="verifySubmit">Submit for review</button>
+              <button class="quiet" type="button" id="verifyApprove">Approve as reviewer</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="relay">
+        <div class="panel-head">
+          <div>
+            <span class="kicker">OFFLINE FIELD WORK</span>
+            <h2>Make the disconnected state visible.</h2>
+            <p>Register a scoped device, enqueue a count, and sync it with conflict handling.</p>
+          </div>
+          <span class="pill blue">offline-first</span>
+        </div>
+        <div class="grid two">
+          <form class="card form" id="relayForm">
+            <h3>Register and count</h3>
+            <label>Item ID<input name="itemId" value="FAB-01" required></label>
+            <label>Opening quantity<input name="quantity" type="number" value="10" required></label>
+            <label>Counted quantity<input name="counted" type="number" value="9" required></label>
+            <button class="primary">Register device and sync</button>
+          </form>
+          <div class="card result">
+            <div class="result-head">
+              <h3>Sync state</h3>
+              <button class="quiet" type="button" id="relayRefresh">Refresh</button>
+            </div>
+            <pre id="relayOutput">No device activity yet.</pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="hardware">
+        <div class="panel-head">
+          <div>
+            <span class="kicker">DEVICE CONTRACT</span>
+            <h2>Physical products start with trustworthy telemetry.</h2>
+            <p>These cards describe the software contract currently exercised by the simulator. No physical device or electrical installation is being claimed.</p>
+          </div>
+          <span class="pill rose">prototype only</span>
+        </div>
+        <div class="hardware-grid">
+          <article class="hardware-card">
+            <span class="hardware-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8M7 17h10"/></svg></span>
+            <h3>NexStore Sentinel</h3>
+            <p>Door state and temperature. Alerts on open state and high temperature.</p>
+            <code>nex.telemetry.v1</code>
+          </article>
+          <article class="hardware-card">
+            <span class="hardware-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.7 19.5 6v6c0 4.6-3.2 7.9-7.5 9.3C7.7 19.9 4.5 16.6 4.5 12V6z"/><path d="M12 8v4M12 15.5h.01"/></svg></span>
+            <h3>NexLeak Guard</h3>
+            <p>Water detection and battery health. Critical alert on detected water.</p>
+            <code>offline queue + HMAC</code>
+          </article>
+          <article class="hardware-card">
+            <span class="hardware-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+            <h3>NexPower Watch</h3>
+            <p>Voltage and current thresholds. Hardware work remains safely simulated.</p>
+            <code>sequence + signed payload</code>
+          </article>
+        </div>
+        <div class="callout">
+          <strong>Build boundary</strong>
+          <span>Next hardware step is component selection and bench testing — not connecting experimental electronics to mains or relying on the simulator for safety certification.</span>
+        </div>
+      </section>
+    </main>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

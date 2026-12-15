@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexHigh Accounts — Create Administrator</title>
+  <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">
+  <link rel="stylesheet" href="css/auth.css?v=27">
+</head>
+<body>
+  <div class="auth-wrap"><div class="auth-card">
+    <div class="auth-brand"><div class="brand-lockup"><img class="logo-icon" src="/img/logo.svg?v=8" alt="NexHigh Accounts">
+      <span class="brand-lock-text"><span class="logo-wordmark">NexHigh <b>Accounts</b></span><span class="brand-tag">First-install administrator</span></span></div></div>
+    <div class="auth-body">
+      <h1 class="auth-title">Create your administrator</h1>
+      <p class="auth-sub">No known default account exists. Choose a unique administrator username and a strong password. Your admin password must be <b>different from your master (encryption) password</b>.</p>
+      <form id="setupForm">
+        <div class="field"><label class="field-label">Administrator username</label><input type="text" id="su-user" class="field-input" autocomplete="off" required></div>
+        <div class="field"><label class="field-label">Administrator password</label><input type="password" id="su-pass" class="field-input" autocomplete="new-password" required></div>
+        <div class="field"><label class="field-label">Confirm password</label><input type="password" id="su-pass2" class="field-input" autocomplete="new-password" required></div>
+        <div class="field-actions"><button type="submit" class="btn btn-primary" id="suBtn">Create administrator</button></div>
+        <div id="suError" class="auth-error" style="display:none"></div>
+      </form>
+      <div class="auth-footer"><p>Password rules: 10+ characters with upper/lower/digit/symbol, or 14+ characters. No common passwords. Store it in a password manager.</p></div>
+    </div>
+  </div></div>
+  <script type="module">
+    const form=document.getElementById('setupForm'),err=document.getElementById('suError'),btn=document.getElementById('suBtn');
+    function show(m){err.textContent=m;err.style.display='block';}
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();err.style.display='none';
+      const username=document.getElementById('su-user').value.trim();
+      const password=document.getElementById('su-pass').value;
+      const password2=document.getElementById('su-pass2').value;
+      if(password!==password2)return show('Passwords do not match');
+      btn.disabled=true;btn.textContent='Creating…';
+      try{
+        const res=await fetch('/api/auth/setup',{method:'POST',
+          headers:{'Content-Type':'application/json','X-Google-Token':sessionStorage.getItem('nh_google_token')||'','X-CSRF-Token':sessionStorage.getItem('nh_csrf')||''},
+          body:JSON.stringify({username,password})});
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok)throw new Error(data.error||'Setup failed');
+        window.location.href='/signin';
+      }catch(e){show(e.message);btn.disabled=false;btn.textContent='Create administrator';}
+    });
+  </script>
+</body>
+</html>

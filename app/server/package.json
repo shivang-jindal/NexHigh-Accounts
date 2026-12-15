@@ -1,0 +1,19 @@
+{
+  "name": "nexhigh-accounts",
+  "version": "3.0.0",
+  "description": "Encrypted, password-protected, AI-ready accounting software",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "mongodb": "^7.9.1",
+    "mysql2": "^3.24.6",
+    "pg": "^8.23.1",
+    "sql.js": "^1.16.0"
+  }
+}

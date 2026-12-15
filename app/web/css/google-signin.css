@@ -1,0 +1,753 @@
+/* NexHigh Accounts — Google Sign-in Gate (Compact Professional Style) */
+:root {
+  /* Professional color palette - deep navy/slate for accounting software */
+  --color-bg: #0b0f14;
+  --color-card: #111820;
+  --color-card-hover: #151d28;
+  --color-border: #1e2a3a;
+  --color-border-light: #2a3a4f;
+  
+  /* Text hierarchy */
+  --color-text-primary: #f0f4f8;
+  --color-text-secondary: #a0aec0;
+  --color-text-muted: #6b7b8c;
+  --color-text-faint: #4a5a6a;
+  
+  /* Accent colors by category */
+  --color-workspace: #10b981;
+  --color-workspace-bg: rgba(16, 185, 129, 0.1);
+  --color-workspace-border: rgba(16, 185, 129, 0.2);
+  
+  --color-manufacturing: #f59e0b;
+  --color-manufacturing-bg: rgba(245, 158, 11, 0.1);
+  --color-manufacturing-border: rgba(245, 158, 11, 0.2);
+  
+  --color-financial: #3b82f6;
+  --color-financial-bg: rgba(59, 130, 246, 0.1);
+  --color-financial-border: rgba(59, 130, 246, 0.2);
+  
+  --color-tools: #8b5cf6;
+  --color-tools-bg: rgba(139, 92, 246, 0.1);
+  --color-tools-border: rgba(139, 92, 246, 0.2);
+  
+  /* Google brand */
+  --color-google: #1a73e8;
+  --color-google-hover: #1557b0;
+  --color-google-active: #0d47a1;
+  
+  /* States */
+  --color-error: #ef4444;
+  --color-error-bg: rgba(239, 68, 68, 0.1);
+  --color-error-border: rgba(239, 68, 68, 0.3);
+  --color-success: #10b981;
+  
+  /* Typography */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace;
+  
+  /* Spacing scale (compact) */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-2xl: 28px;
+  
+  /* Border radius */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 16px 40px rgba(0, 0, 0, 0.6);
+  
+  /* Transitions */
+  --transition-fast: 120ms ease;
+  --transition-normal: 200ms ease;
+  --transition-slow: 300ms ease;
+}
+
+/* Category-specific CSS variables applied via data-category on .gate-card */
+.gate-card[data-category="workspace"] {
+  --badge-color: var(--color-workspace);
+  --badge-bg: var(--color-workspace-bg);
+  --badge-border: var(--color-workspace-border);
+  --accent-color: var(--color-workspace);
+}
+
+.gate-card[data-category="manufacturing"] {
+  --badge-color: var(--color-manufacturing);
+  --badge-bg: var(--color-manufacturing-bg);
+  --badge-border: var(--color-manufacturing-border);
+  --accent-color: var(--color-manufacturing);
+}
+
+.gate-card[data-category="financial"] {
+  --badge-color: var(--color-financial);
+  --badge-bg: var(--color-financial-bg);
+  --badge-border: var(--color-financial-border);
+  --accent-color: var(--color-financial);
+}
+
+.gate-card[data-category="tools"] {
+  --badge-color: var(--color-tools);
+  --badge-bg: var(--color-tools-bg);
+  --badge-border: var(--color-tools-border);
+  --accent-color: var(--color-tools);
+}
+
+/* Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg) var(--space-md);
+  background-image: 
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(16, 185, 129, 0.03), transparent),
+    radial-gradient(ellipse 60% 40% at 80% 100%, rgba(59, 130, 246, 0.02), transparent);
+}
+
+/* Gate Card - Compact */
+.gate-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-xl);
+  box-shadow: var(--shadow-lg);
+  position: relative;
+  overflow: hidden;
+}
+
+.gate-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-workspace), var(--color-financial), var(--color-manufacturing), var(--color-tools));
+  opacity: 0.5;
+}
+
+/* Header Section */
+.gate-header-section {
+  text-align: center;
+  margin-bottom: var(--space-xl);
+}
+
+.gate-logo {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--color-card-hover);
+  padding: var(--space-xs);
+  box-shadow: var(--shadow-sm);
+}
+
+.gate-eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-sm);
+}
+
+.gate-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-sm);
+  line-height: 1.25;
+}
+
+.gate-sub {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+/* Domain Section - Compact */
+.gate-domain-section {
+  background: var(--color-card-hover);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-md) var(--space-lg);
+  margin-bottom: var(--space-lg);
+  text-align: center;
+  position: relative;
+}
+
+.gate-domain-section::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  background: var(--badge-color);
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+}
+
+.domain-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--badge-bg);
+  border: 1px solid var(--badge-border);
+  margin-bottom: var(--space-xs);
+}
+
+.domain-badge .domain-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--badge-color);
+}
+
+.domain-badge .domain-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--badge-color);
+  text-transform: capitalize;
+}
+
+.domain-description {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-weight: 400;
+  margin: 0;
+}
+
+/* Services Section - Compact single highlight */
+.gate-services-section {
+  margin-bottom: var(--space-lg);
+}
+
+.service-highlight {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-card-hover);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  border-left: 3px solid var(--badge-color);
+}
+
+.highlight-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: var(--badge-bg);
+  color: var(--badge-color);
+  flex-shrink: 0;
+}
+
+.highlight-content {
+  font-size: 13px;
+  color: var(--color-text-primary);
+  line-height: 1.4;
+}
+
+.highlight-content strong {
+  color: var(--badge-color);
+}
+
+/* Assurance Section - Compact */
+.gate-assurance-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xl);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--color-border);
+}
+
+.assurance-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xs) 0;
+}
+
+.assurance-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--badge-color);
+  opacity: 0.85;
+}
+
+.assurance-text {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+}
+
+/* Button - Google branded */
+.gate-btn {
+  width: 100%;
+  height: 44px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-google);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  transition: all var(--transition-fast);
+  box-shadow: 
+    0 2px 8px rgba(26, 115, 232, 0.3),
+    0 0 0 1px rgba(26, 115, 232, 0.1) inset;
+  margin-bottom: var(--space-md);
+}
+
+.gate-btn:hover:not(:disabled) {
+  background: var(--color-google-hover);
+  box-shadow: 
+    0 4px 14px rgba(26, 115, 232, 0.4),
+    0 0 0 1px rgba(26, 115, 232, 0.15) inset;
+  transform: translateY(-1px);
+}
+
+.gate-btn:active:not(:disabled) {
+  background: var(--color-google-active);
+  transform: translateY(0);
+  box-shadow: 
+    0 1px 4px rgba(26, 115, 232, 0.3),
+    0 0 0 1px rgba(26, 115, 232, 0.1) inset;
+}
+
+.gate-btn:focus-visible {
+  outline: none;
+  box-shadow: 
+    0 0 0 3px rgba(26, 115, 232, 0.4),
+    0 4px 14px rgba(26, 115, 232, 0.4);
+}
+
+.gate-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+  transform: none;
+}
+
+.btn-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.btn-text {
+  display: flex;
+  align-items: center;
+}
+
+/* Error State */
+.gate-error {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-md);
+  background: var(--color-error-bg);
+  color: #fca5a5;
+  font-size: 12px;
+  line-height: 1.5;
+  animation: slideIn var(--transition-normal);
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Note */
+.gate-note {
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-faint);
+  margin-top: var(--space-sm);
+}
+
+/* Footer */
+.gate-footer {
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--color-border);
+  text-align: center;
+  font-size: 10px;
+  color: var(--color-text-faint);
+  letter-spacing: 0.02em;
+}
+
+/* Responsive */
+@media (max-width: 460px) {
+  .gate-card {
+    padding: var(--space-lg) var(--space-md);
+    max-width: 100%;
+    border-radius: var(--radius-lg);
+  }
+  
+  .gate-title {
+    font-size: 20px;
+  }
+  
+  .gate-sub {
+    font-size: 12px;
+  }
+  
+  .gate-btn {
+    height: 42px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  body {
+    padding: var(--space-md) var(--space-sm);
+  }
+  
+  .gate-card {
+    padding: var(--space-md);
+  }
+  
+  .gate-title {
+    font-size: 18px;
+  }
+  
+  .gate-sub {
+    font-size: 11px;
+  }
+  
+  .domain-badge .domain-label,
+  .domain-description {
+    font-size: 11px;
+  }
+  
+  .highlight-content {
+    font-size: 12px;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* High contrast mode */
+@media (prefers-contrast: high) {
+  :root {
+    --color-border: #4a5a6a;
+    --color-border-light: #6b7b8c;
+    --color-text-secondary: #cbd5e0;
+    --color-text-muted: #94a3b8;
+  }
+  
+  .gate-btn {
+    border: 2px solid #ffffff;
+  }
+  
+  .gate-card {
+    border-width: 2px;
+  }
+}
+
+/* ============================================================
+   Permissions Section — required OAuth scopes listing
+   ============================================================ */
+.gate-permissions-section {
+  margin-bottom: var(--space-lg);
+}
+
+.permissions-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-sm);
+  padding-bottom: var(--space-xs);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.permissions-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.permissions-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-card-hover);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--badge-color, var(--color-workspace));
+  border-radius: var(--radius-md);
+}
+
+.perm-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--badge-bg, var(--color-workspace-bg));
+  color: var(--badge-color, var(--color-workspace));
+  flex-shrink: 0;
+}
+
+.perm-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.perm-content strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
+}
+
+.perm-content span {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+}
+
+/* ============================================================
+   Features Section — what the user will access
+   ============================================================ */
+.gate-features-section {
+  margin-bottom: var(--space-lg);
+}
+
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-sm);
+}
+
+.feature-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-md);
+  background: var(--color-card-hover);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  transition: all var(--transition-fast);
+}
+
+.feature-card:hover {
+  border-color: var(--badge-color, var(--color-workspace));
+  background: var(--color-card);
+}
+
+.feature-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--badge-bg, var(--color-workspace-bg));
+  color: var(--badge-color, var(--color-workspace));
+  margin-bottom: 4px;
+}
+
+.feature-card strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
+}
+
+.feature-card span {
+  font-size: 10px;
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
+/* ============================================================
+   Adjustments for pages with permissions + features
+   ============================================================ */
+.gate-card[data-category] {
+  max-width: 440px;
+}
+
+.gate-card:has(.gate-permissions-section) .gate-header-section {
+  margin-bottom: var(--space-lg);
+}
+
+.gate-card:has(.gate-permissions-section) .gate-sub {
+  max-width: 320px;
+}
+
+@media (max-width: 460px) {
+  .features-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .gate-card[data-category] {
+    max-width: 100%;
+  }
+}
+
+/* ============================================================
+   Compact v4 gate — fits a standard 700–900px desktop viewport
+   ============================================================ */
+body {
+  align-items: center;
+  justify-content: center;
+  padding: 18px 16px 24px;
+}
+.gate-card,
+.gate-card[data-category] {
+  max-width: 460px;
+  padding: 20px 22px 18px;
+  border-radius: 12px;
+}
+.gate-header-section { margin-bottom: 12px; }
+.gate-logo { width: 44px; height: 44px; margin-bottom: 10px; }
+.gate-eyebrow { font-size: 9px; letter-spacing: .14em; margin-bottom: 5px; }
+.gate-title { font-size: 19px; margin-bottom: 5px; }
+.gate-sub { font-size: 11.5px; line-height: 1.45; max-width: 360px; }
+.gate-domain-section { padding: 8px 12px; margin-bottom: 12px; }
+.domain-badge { padding: 3px 10px; }
+.domain-badge .domain-label { font-size: 11px; }
+.domain-description { font-size: 10.5px; }
+.gate-features-section { margin-bottom: 10px; }
+.features-grid { gap: 7px; }
+.feature-card { padding: 9px 10px; gap: 3px; border-radius: 7px; }
+.feature-icon { width: 26px; height: 26px; margin-bottom: 1px; }
+.feature-card strong { font-size: 11px; }
+.feature-card span { font-size: 9.5px; line-height: 1.35; }
+.permissions-title { font-size: 9.5px; margin-bottom: 6px; }
+.permissions-list li { padding: 7px 9px; }
+.perm-icon { width: 24px; height: 24px; }
+.perm-content strong { font-size: 11px; }
+.perm-content span { font-size: 10px; line-height: 1.35; }
+
+.gate-disclosure {
+  margin-bottom: 10px;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--badge-color, var(--color-workspace));
+  border-radius: var(--radius-md);
+  background: rgba(21, 29, 40, .55);
+  overflow: hidden;
+}
+.gate-disclosure summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-color, var(--color-text-primary));
+}
+.gate-disclosure summary::-webkit-details-marker { display: none; }
+.gate-disclosure summary::after {
+  content: '+';
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--badge-color, var(--color-workspace));
+}
+.gate-disclosure[open] summary::after { content: '−'; }
+.gate-disclosure summary:hover { background: rgba(255,255,255,.03); }
+.gate-disclosure .permissions-list { padding: 0 10px 10px; gap: 6px; }
+.disclosure-meta { font-size: 9.5px; font-weight: 500; color: var(--color-text-muted); }
+
+.gate-assurance-section {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding-top: 10px;
+}
+.assurance-item {
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: rgba(255,255,255,.02);
+}
+.assurance-icon { width: 14px; height: 14px; }
+.assurance-text { font-size: 9.5px; color: var(--color-text-muted); }
+.gate-btn { height: 42px; margin-bottom: 6px; }
+.gate-note { font-size: 9.5px; line-height: 1.4; }
+.gate-footer { margin-top: 10px; padding-top: 8px; font-size: 9px; }
+
+@media (max-height: 820px) and (min-width: 461px) {
+  .gate-card { padding: 16px 20px; }
+  .gate-logo { width: 38px; height: 38px; margin-bottom: 7px; }
+  .gate-header-section { margin-bottom: 8px; }
+  .gate-title { font-size: 17px; }
+  .gate-sub { font-size: 10.5px; }
+  .feature-card { padding: 7px 8px; }
+  .feature-card span { display: none; }
+  .feature-icon { width: 22px; height: 22px; }
+  .gate-note { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-disclosure summary::after { transition: none; }
+}

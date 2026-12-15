@@ -1,0 +1,10 @@
+{
+  "name": "nex-product-lab",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Executable vertical slices for Nex product candidates",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test 01-nexflow-exchange/test/*.test.js 02-nexledger-verify/test/*.test.js 03-nexfield-relay/test/*.test.js 04-nexrepair-desk/test/*.test.js 05-nexpermit/test/*.test.js 06-nexshare/test/*.test.js hardware-sim/*.test.js persistence.test.js server.test.js"
+  }
+}

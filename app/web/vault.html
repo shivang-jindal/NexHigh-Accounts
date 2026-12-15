@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexHigh Secure Vault</title>
+  <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">
+  <link rel="stylesheet" href="css/vault.css?v=7">
+</head>
+<body>
+  <div class="vault-app">
+    <header class="vault-header">
+      <div class="vault-brand">
+        <div class="brand-lockup"><img class="logo-icon" src="/img/logo.svg?v=8" alt="NexHigh Accounts">
+          <span class="brand-lock-text"><span class="logo-wordmark">NexHigh <b>Accounts</b></span><span class="brand-tag">Secure Vault — portable encrypted accounting data</span></span>
+        </div>
+      </div>
+      <a href="/" class="vault-back">&#8592; Back to App</a>
+    </header>
+
+    <div class="vault-intro">
+      <h1>Share your books — securely.</h1>
+      <p>Create an encrypted, password-protected file of your accounting data. Anyone can open it with the password — no account needed. The password never leaves your browser.</p>
+    </div>
+
+    <div class="vault-tabs">
+      <button class="vtab active" onclick="vault.switchTab('create')">&#128190; Create Vault</button>
+      <button class="vtab" onclick="vault.switchTab('open')">&#128275; Open Vault</button>
+    </div>
+
+    <!-- CREATE -->
+    <section id="tabCreate" class="vtab-panel">
+      <div class="vcard">
+        <h2>1. Choose data to encrypt</h2>
+        <div class="source-row">
+          <button class="source-btn active" id="srcApp" onclick="vault.setSource('app')">&#9729; From this app</button>
+          <button class="source-btn" id="srcFile" onclick="vault.setSource('file')">&#128193; From JSON file</button>
+          <button class="source-btn" id="srcPaste" onclick="vault.setSource('paste')">&#9998; Paste JSON</button>
+        </div>
+        <div id="sourceApp" class="source-panel">
+          <p class="hint">Fetches the selected company's full accounting data from NexHigh Accounts (requires being signed in).</p>
+          <button class="btn solid" onclick="vault.fetchData()">Fetch Data from App</button>
+          <div id="fetchStatus" class="status-line"></div>
+        </div>
+        <div id="sourceFile" class="source-panel" style="display:none">
+          <p class="hint">Choose a JSON file exported from NexHigh (or any vault payload).</p>
+          <input type="file" id="sourceFileInput" accept=".json,application/json" class="file-input">
+        </div>
+        <div id="sourcePaste" class="source-panel" style="display:none">
+          <p class="hint">Paste the JSON payload below.</p>
+          <textarea id="sourcePasteInput" class="json-area" placeholder='{"format":"nexhigh-vault-payload",...}'></textarea>
+        </div>
+      </div>
+
+      <div class="vcard">
+        <h2>2. Set a password</h2>
+        <p class="hint">Use a strong password. It cannot be recovered — keep it safe and share it only with people you trust.</p>
+        <div class="field"><label>Vault Password</label><input type="password" id="vpass" placeholder="Enter a strong password" autocomplete="new-password"></div>
+        <div class="field"><label>Confirm Password</label><input type="password" id="vpass2" placeholder="Re-enter password" autocomplete="new-password"></div>
+        <div class="strength"><div class="strength-bar" id="strengthBar"></div><span id="strengthText"></span></div>
+      </div>
+
+      <div class="vcard">
+        <h2>3. Download encrypted vault</h2>
+        <div class="field"><label>File name</label><input id="vname" value="nexhigh-vault" placeholder="File name (without extension)"></div>
+        <button class="btn solid big" onclick="vault.createVault()">&#128274; Encrypt &amp; Download Vault</button>
+        <div id="createStatus" class="status-line"></div>
+        <p class="hint" style="margin-top:10px">Output: <code>.nexhigh-vault</code> file encrypted with AES-256-GCM (PBKDF2-SHA256, 210,000 iterations).</p>
+      </div>
+    </section>
+
+    <!-- OPEN -->
+    <section id="tabOpen" class="vtab-panel" style="display:none">
+      <div class="vcard">
+        <h2>1. Select a vault file</h2>
+        <input type="file" id="vaultFileInput" accept=".nexhigh-vault,.json" class="file-input">
+        <div id="vaultMeta" class="vault-meta" style="display:none"></div>
+      </div>
+      <div class="vcard">
+        <h2>2. Enter the password</h2>
+        <div class="field"><label>Vault Password</label><input type="password" id="vopenPass" placeholder="Password shared with you" autocomplete="off"></div>
+        <button class="btn solid big" onclick="vault.openVault()">&#128275; Unlock Vault</button>
+        <div id="openStatus" class="status-line"></div>
+      </div>
+      <div class="vcard" id="vaultContent" style="display:none">
+        <div class="content-head"><h2>3. Decrypted contents</h2><button class="btn ghost" onclick="vault.downloadPlain()">&#8681; Download JSON</button></div>
+        <div id="vaultSummary" class="vault-summary"></div>
+        <div id="vaultTables"></div>
+        <button class="btn solid" id="importBtn" onclick="vault.importIntoApp()" style="margin-top:14px;display:none">Import into this NexHigh app</button>
+      </div>
+    </section>
+
+    <footer class="vault-footer">NexHigh Accounts — your data, encrypted and portable. &#128274;</footer>
+  </div>
+  <script src="js/vault.js?v=5"></script>
+</body>
+</html>

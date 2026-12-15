@@ -1,0 +1,38 @@
+{
+  "hosting": {
+    "public": "app/web",
+    "ignore": [
+      "firebase.json",
+      "*.log",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      { "source": "/nexhigh-accounts/login", "destination": "/signin-nexhigh-accounts.html" },
+      { "source": "/nexhigh-accounts", "destination": "/signin-nexhigh-accounts.html" },
+      { "source": "/nexhigh-linux/login", "destination": "/signin-nexhigh-linux.html" },
+      { "source": "/nexhigh-linux", "destination": "/signin-nexhigh-linux.html" },
+      { "source": "/nexhigh-financial/login", "destination": "/signin-nexhigh-accounts.html" },
+      { "source": "/nexhigh-financial", "destination": "/signin-nexhigh-accounts.html" },
+      { "source": "/syspilotos/login", "destination": "/signin-syspilotos.html" },
+      { "source": "/syspilotos", "destination": "/signin-syspilotos.html" },
+      { "source": "/", "destination": "/auth-redirect.html" },
+      { "source": "**", "destination": "/auth-redirect.html" }
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(js|css|png|jpg|jpeg|svg|ico|webp)",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        ]
+      },
+      {
+        "source": "**",
+        "headers": [
+          { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+# NexHigh Accounts — never commit secrets or runtime data
+node_modules/
+data/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.sqlite
+*.db
+*.sql
+serviceAccount*.json
+firebase-adminsdk*.json
+secrets/
+.trash/
+*.enc
+*.enc.sha256
+*.enc.tmp
+*.salt
+dist/
+build/
+
+# Added during GitHub backup
+*.log

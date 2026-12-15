@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexHigh Accounts — Unlock</title>
+  <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">  <link rel="stylesheet" href="css/auth.css?v=27">
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-lockup"><img class="logo-icon" src="/img/logo.svg?v=8" alt="NexHigh Accounts">
+          <span class="brand-lock-text"><span class="logo-wordmark">NexHigh <b>Accounts</b></span><span class="brand-tag">Secure Accounting Software</span></span>
+        </div>
+      </div>
+
+      <div class="auth-body">
+        <h1 class="auth-title">Unlock Your Books</h1>
+        <p class="auth-sub">Your accounting records are encrypted at rest. Enter your master password to decrypt them and get back to work.</p>
+
+        <form id="unlockForm">
+          <div class="field" style="display:none">
+            <input type="hidden" id="csrf" name="csrf">
+            <!-- Honeypot: real users never see or fill this -->
+            <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+          </div>
+          <div class="field">
+            <label class="field-label">Master Password</label>
+            <input type="password" id="password" class="field-input" placeholder="Enter your password" autocomplete="current-password" required>
+          </div>
+          <div class="field-actions">
+            <button type="button" class="btn btn-secondary" onclick="location.reload()">Reset</button>
+            <button type="submit" class="btn btn-primary" id="unlockBtn">Unlock &amp; Open</button>
+          </div>
+          <div id="authError" class="auth-error" style="display:none"></div>
+        </form>
+
+        <div class="auth-footer">
+          <p>Unlock uses your own master password; it never becomes an admin login. On first install you create a separate administrator. Data is never stored in plaintext on disk.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {"imports":{
+    "firebase/app":"https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js",
+    "firebase/analytics":"https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js",
+    "firebase/auth":"https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js",
+    "firebase/firestore":"https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js"
+  }}
+  </script>
+  <script type="module" src="/js/firebase-log.js?v=1"></script>
+  <script src="js/auth.js?v=7"></script>
+</body>
+</html>

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Redirecting… — NexHigh Accounts</title>
+  <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">
+  <style>
+    :root {
+      --color-bg: #0b0f14;
+      --color-card: #111820;
+      --color-text-primary: #f0f4f8;
+      --color-text-secondary: #a0aec0;
+      --color-text-muted: #6b7b8c;
+      --color-workspace: #10b981;
+      --color-manufacturing: #f59e0b;
+      --color-financial: #3b82f6;
+      --color-tools: #8b5cf6;
+      --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { min-height: 100%; }
+    body {
+      background: var(--color-bg);
+      color: var(--color-text-primary);
+      font-family: var(--font-sans);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .redirect-card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--color-card);
+      border: 1px solid #1e2a3a;
+      border-radius: 12px;
+      padding: 32px 28px;
+      text-align: center;
+      box-shadow: 0 20px 48px rgba(0,0,0,0.6);
+    }
+    .redirect-logo {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 20px;
+      border-radius: 10px;
+      background: #151d28;
+      padding: 8px;
+    }
+    .redirect-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .redirect-subtitle {
+      font-size: 13px;
+      color: var(--color-text-muted);
+      margin-bottom: 20px;
+    }
+    .redirect-service {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+    .redirect-service.workspace { background: rgba(16,185,129,0.15); color: var(--color-workspace); border: 1px solid rgba(16,185,129,0.3); }
+    .redirect-service.manufacturing { background: rgba(245,158,11,0.15); color: var(--color-manufacturing); border: 1px solid rgba(245,158,11,0.3); }
+    .redirect-service.tools { background: rgba(139,92,246,0.15); color: var(--color-tools); border: 1px solid rgba(139,92,246,0.3); }
+    .redirect-service.financial { background: rgba(59,130,246,0.15); color: var(--color-financial); border: 1px solid rgba(59,130,246,0.3); }
+    .redirect-spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid #1e2a3a;
+      border-top-color: var(--spinner-color, var(--color-workspace));
+      border-radius: 50%;
+      margin: 0 auto 16px;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .redirect-text {
+      font-size: 13px;
+      color: var(--color-text-secondary);
+      margin-bottom: 16px;
+    }
+    .redirect-progress {
+      height: 4px;
+      background: #1e2a3a;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .redirect-progress-bar {
+      height: 100%;
+      background: var(--spinner-color, var(--color-workspace));
+      width: 0%;
+      animation: progress 2.5s ease-out forwards;
+    }
+    @keyframes progress { to { width: 100%; } }
+    .redirect-apps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid #1e2a3a;
+    }
+    .redirect-app {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid #1e2a3a;
+      color: var(--color-text-secondary);
+    }
+    .redirect-app.workspace { border-color: rgba(16,185,129,0.3); color: var(--color-workspace); }
+    .redirect-app.manufacturing { border-color: rgba(245,158,11,0.3); color: var(--color-manufacturing); }
+    .redirect-app.financial { border-color: rgba(59,130,246,0.3); color: var(--color-financial); }
+    .redirect-app.tools { border-color: rgba(139,92,246,0.3); color: var(--color-tools); }
+  </style>
+</head>
+<body>
+  <div class="redirect-card">
+    <img class="redirect-logo" src="/img/logo.svg?v=8" alt="NexHigh Accounts" width="56" height="56">
+    <h1 class="redirect-title">NexHigh Accounts</h1>
+    <p class="redirect-subtitle">Multi-service authentication gateway</p>
+    <div class="redirect-service" id="serviceBadge">Detecting service…</div>
+    <div class="redirect-spinner" id="spinner"></div>
+    <p class="redirect-text" id="redirectText">Preparing your workspace…</p>
+    <div class="redirect-progress">
+      <div class="redirect-progress-bar" id="progressBar"></div>
+    </div>
+    <div class="redirect-apps" id="appList"></div>
+  </div>
+
+  <script>
+    (function() {
+      const hostname = window.location.hostname.toLowerCase();
+      const pathname = window.location.pathname;
+      let rule;
+      
+      // Check for explicit path-based routing first (Firebase Hosting-style paths)
+      if (pathname.startsWith('/nexhigh-accounts')) {
+        rule = { page: '/nexhigh-accounts/login', name: 'NexHigh Accounts', color: '#10b981', category: 'workspace', service: 'accounts', appId: '3a9484a1f6b7392f9c5ec8' };
+      } else if (pathname.startsWith('/nexhigh-linux') || pathname.startsWith('/linux') || pathname.startsWith('/manufacturing') || pathname.startsWith('/signin/linux') || pathname.startsWith('/signin/manufacturing')) {
+        rule = { page: '/nexhigh-linux/login', name: 'NexHigh Linux', color: '#f59e0b', category: 'manufacturing', service: 'linux', appId: '501109d61d24fe8b9c5ec8' };
+      } else if (pathname.startsWith('/syspilotos') || pathname.startsWith('/syspilot') || pathname.startsWith('/tools') || pathname.startsWith('/signin/tools') || pathname.startsWith('/signin/syspilot')) {
+        rule = { page: '/syspilotos/login', name: 'SysPilotOS', color: '#8b5cf6', category: 'tools', service: 'tools', appId: '95f556e095df58679c5ec8' };
+      } else if (pathname.startsWith('/nexhigh-financial') || pathname.startsWith('/financial') || pathname.startsWith('/signin/financial')) {
+        rule = { page: '/nexhigh-financial/login', name: 'NexHigh Financial', color: '#3b82f6', category: 'financial', service: 'financial', appId: '3a9484a1f6b7392f9c5ec8' };
+      } else if (pathname.startsWith('/accounts') || pathname.startsWith('/signin/accounts')) {
+        rule = { page: '/nexhigh-accounts/login', name: 'NexHigh Accounts', color: '#10b981', category: 'workspace', service: 'accounts', appId: '3a9484a1f6b7392f9c5ec8' };
+      } else {
+        // Hostname-based detection
+        const domainRules = {
+          'nexhigh-accounts': { page: '/nexhigh-accounts/login', name: 'NexHigh Accounts', color: '#10b981', category: 'workspace', service: 'accounts', appId: '3a9484a1f6b7392f9c5ec8' },
+          'accounts': { page: '/nexhigh-accounts/login', name: 'NexHigh Accounts', color: '#10b981', category: 'workspace', service: 'accounts', appId: '3a9484a1f6b7392f9c5ec8' },
+          'localhost': { page: '/nexhigh-accounts/login', name: 'NexHigh Accounts (Local)', color: '#10b981', category: 'workspace', service: 'accounts', appId: '3a9484a1f6b7392f9c5ec8' },
+          '127.0.0.1': { page: '/nexhigh-accounts/login', name: 'NexHigh Accounts (Local)', color: '#10b981', category: 'workspace', service: 'accounts', appId: '3a9484a1f6b7392f9c5ec8' },
+          'nexhigh-linux': { page: '/nexhigh-linux/login', name: 'NexHigh Linux', color: '#f59e0b', category: 'manufacturing', service: 'linux', appId: '501109d61d24fe8b9c5ec8' },
+          'linux': { page: '/nexhigh-linux/login', name: 'NexHigh Linux', color: '#f59e0b', category: 'manufacturing', service: 'linux', appId: '501109d61d24fe8b9c5ec8' },
+          'syspilotos': { page: '/syspilotos/login', name: 'SysPilotOS', color: '#8b5cf6', category: 'tools', service: 'tools', appId: '95f556e095df58679c5ec8' },
+          'syspilot': { page: '/syspilotos/login', name: 'SysPilotOS', color: '#8b5cf6', category: 'tools', service: 'tools', appId: '95f556e095df58679c5ec8' },
+          'default': { page: '/nexhigh-accounts/login', name: 'NexHigh Accounts', color: '#10b981', category: 'workspace', service: 'accounts', appId: '3a9484a1f6b7392f9c5ec8' }
+        };
+
+        rule = domainRules['default'];
+        for (const [key, value] of Object.entries(domainRules)) {
+          if (hostname.includes(key) || hostname === key) {
+            rule = value;
+            break;
+          }
+        }
+      }
+
+      // Available apps for display
+      const allApps = [
+        { name: 'NexHigh Accounts', category: 'workspace', path: '/nexhigh-accounts/login' },
+        { name: 'NexHigh Linux', category: 'manufacturing', path: '/nexhigh-linux/login' },
+        { name: 'NexHigh Financial', category: 'financial', path: '/nexhigh-financial/login' },
+        { name: 'SysPilotOS', category: 'tools', path: '/syspilotos/login' }
+      ];
+
+      // Update UI
+      const badge = document.getElementById('serviceBadge');
+      const spinner = document.getElementById('spinner');
+      const progressBar = document.getElementById('progressBar');
+      const redirectText = document.getElementById('redirectText');
+      const appList = document.getElementById('appList');
+
+      badge.textContent = rule.name;
+      badge.className = 'redirect-service ' + rule.category;
+      spinner.style.setProperty('--spinner-color', rule.color);
+      progressBar.style.setProperty('--spinner-color', rule.color);
+      redirectText.textContent = `Redirecting to ${rule.name}…`;
+
+      // Render app list (clickable links to each service login)
+      appList.innerHTML = allApps.map(app =>
+        `<a class="redirect-app ${app.category}" href="${app.path}">${app.name}</a>`
+      ).join('');
+
+      // Store selected service for session
+      sessionStorage.setItem('nh_redirect_service', rule.service || rule.category);
+      sessionStorage.setItem('nh_redirect_appId', rule.appId);
+
+      // Redirect after brief delay
+      setTimeout(function() {
+        window.location.assign(rule.page);
+      }, 2000);
+    })();
+  </script>
+</body>
+</html>
