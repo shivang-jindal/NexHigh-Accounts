@@ -7,6 +7,103 @@
 
 function money(v) { return Math.round((parseFloat(v) || 0) * 100) / 100; }
 
+const AGE_BUCKETS = ['0-30', '31-60', '61-90', '91-180', '180+'];
+
+function ageBucket(days) {
+  if (days <= 30) return '0-30';
+  if (days <= 60) return '31-60';
+  if (days <= 90) return '61-90';
+  if (days <= 180) return '91-180';
+  return '180+';
+}
+
+function dayDiff(fromDate, toDate) {
+  const from = Date.parse(`${String(fromDate).slice(0, 10)}T00:00:00Z`);
+  const to = Date.parse(`${String(toDate).slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
+  return Math.max(0, Math.floor((to - from) / 86400000));
+}
+
+/**
+ * Bill-level ageing. Each ledger movement is treated as a bill (positive) or a
+ * settlement (negative) in the party's natural direction. Settlements are
+ * applied to the oldest open bills first; anything left over is an advance.
+ * Opening balances are aged from the company's books-beginning date.
+ */
+function computeAgeing(db, companyId, asOf) {
+  let booksBeginning = null;
+  try {
+    const company = db.prepare('SELECT books_beginning_from FROM companies WHERE id = ?').get([companyId]);
+    booksBeginning = company ? company.books_beginning_from : null;
+  } catch (_) { booksBeginning = null; }
+  const openingDate = booksBeginning && booksBeginning <= asOf ? booksBeginning : (booksBeginning ? null : '1970-01-01');
+
+  const parties = db.prepare(`SELECT l.id, l.name, g.name AS group_name, l.opening_balance, l.opening_type
+    FROM ledgers l JOIN account_groups g ON g.id = l.group_id
+    WHERE l.company_id = ? AND (lower(g.name) LIKE '%debtor%' OR lower(g.name) LIKE '%creditor%')
+    ORDER BY l.name`).all([companyId]);
+  const movements = db.prepare(`SELECT ve.ledger_id, v.id AS voucher_id, v.date, v.voucher_number,
+      COALESCE(SUM(ve.debit_amount),0) AS dr, COALESCE(SUM(ve.credit_amount),0) AS cr
+    FROM voucher_entries ve
+    JOIN vouchers v ON v.id = ve.voucher_id AND v.is_cancelled = 0 AND v.date <= ?
+    WHERE v.company_id = ?
+    GROUP BY ve.ledger_id, v.id, v.date, v.voucher_number
+    ORDER BY v.date, v.id`).all([asOf, companyId]);
+
+  const byLedger = new Map();
+  for (const m of movements) {
+    if (!byLedger.has(m.ledger_id)) byLedger.set(m.ledger_id, []);
+    byLedger.get(m.ledger_id).push(m);
+  }
+
+  const result = { receivables: [], payables: [] };
+  for (const party of parties) {
+    const receivable = /debtor/i.test(party.group_name);
+    const bills = [];
+    let settlements = 0;
+    const opening = (party.opening_type === 'Cr' ? -1 : 1) * Number(party.opening_balance || 0);
+    const openingAmount = receivable ? opening : -opening;
+    if (openingDate && Math.abs(openingAmount) > 0.005) {
+      if (openingAmount > 0) bills.push({ date: openingDate, amount: openingAmount, source: 'Opening balance' });
+      else settlements += -openingAmount;
+    }
+    for (const m of byLedger.get(party.id) || []) {
+      const delta = receivable ? Number(m.dr) - Number(m.cr) : Number(m.cr) - Number(m.dr);
+      if (Math.abs(delta) <= 0.005) continue;
+      if (delta > 0) bills.push({ date: String(m.date).slice(0, 10), amount: delta, source: m.voucher_number || `Voucher ${m.voucher_id}` });
+      else settlements += -delta;
+    }
+    bills.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    let pool = settlements;
+    for (const bill of bills) {
+      if (pool <= 0.005) break;
+      const applied = Math.min(pool, bill.amount);
+      bill.amount -= applied;
+      pool -= applied;
+    }
+    const buckets = Object.fromEntries(AGE_BUCKETS.map(b => [b, 0]));
+    let aged = 0, oldestDays = 0;
+    for (const bill of bills) {
+      if (bill.amount <= 0.005) continue;
+      const days = dayDiff(bill.date, asOf);
+      buckets[ageBucket(days)] = money(buckets[ageBucket(days)] + bill.amount);
+      aged += bill.amount;
+      oldestDays = Math.max(oldestDays, days);
+    }
+    const advance = money(pool);
+    const balance = money(aged - advance);
+    if (Math.abs(balance) <= 0.005 && advance <= 0.005) continue;
+    const row = {
+      id: party.id, name: party.name, group_name: party.group_name,
+      balance, buckets, advance, oldest_days: oldestDays,
+      oldest_bucket: advance > 0.005 && aged <= 0.005 ? 'Advance' : ageBucket(oldestDays),
+    };
+    if (receivable) result.receivables.push(row);
+    else result.payables.push(row);
+  }
+  return result;
+}
+
 function registerEnhancements(app, ctx) {
   const { db, authMiddleware, requireCompany, requireAdmin, audit } = ctx;
   const has = (name) => { try { db.prepare(`SELECT 1 FROM ${name} LIMIT 1`).all(); return true; } catch (_) { return false; } };
@@ -324,18 +421,143 @@ function registerEnhancements(app, ctx) {
   });
 
   // ==================== BANK RECONCILIATION ====================
+  // Statement amounts are normalised to a signed bank movement: money in is
+  // positive (credit), money out is negative (debit). Voucher bank movements
+  // use debit - credit, so the two sides are directly comparable.
+  const signedStatementAmount = (row) => {
+    const amount = Number(row.amount) || 0;
+    const direction = String(row.direction || '').toLowerCase();
+    if (direction === 'debit') return -Math.abs(amount);
+    if (direction === 'credit') return Math.abs(amount);
+    return amount;
+  };
+  const shiftDate = (dateStr, days) => {
+    const d = new Date(`${String(dateStr).slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(d.getTime())) return null;
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const isBankLedger = (row) => /bank|cash/i.test(row.group_name || '') || /bank/i.test(row.ledger_name || row.name || '');
+  const bankCandidates = (line, dateTolerance, amountTolerance) => {
+    if (!line || !line.txn_date || shiftDate(line.txn_date, 0) === null) return [];
+    const from = shiftDate(line.txn_date, -dateTolerance);
+    const to = shiftDate(line.txn_date, dateTolerance);
+    const target = signedStatementAmount(line);
+    // A voucher is consumed per ledger leg, not globally: one transfer voucher
+    // can legitimately clear a line on each of its two bank ledgers.
+    const consumed = new Set(db.prepare('SELECT matched_voucher_id, ledger_id FROM bank_reconciliation WHERE company_id = ? AND matched_voucher_id IS NOT NULL')
+      .all([line.company_id])
+      .filter(r => !line.ledger_id || r.ledger_id === null || Number(r.ledger_id) === Number(line.ledger_id))
+      .map(r => Number(r.matched_voucher_id)));
+    const rows = db.prepare(`SELECT v.id AS voucher_id, v.voucher_number, v.date, v.reference, v.narration,
+        ve.ledger_id, l.name AS ledger_name, g.name AS group_name, ve.debit_amount, ve.credit_amount
+      FROM vouchers v
+      JOIN voucher_entries ve ON ve.voucher_id = v.id
+      JOIN ledgers l ON l.id = ve.ledger_id
+      JOIN account_groups g ON g.id = l.group_id
+      WHERE v.company_id = ? AND v.is_cancelled = 0 AND v.date BETWEEN ? AND ?
+      ORDER BY v.date, v.id`).all([line.company_id, from, to]);
+    const byVoucher = new Map();
+    for (const row of rows) {
+      if (consumed.has(Number(row.voucher_id))) continue;
+      const relevant = line.ledger_id ? Number(row.ledger_id) === Number(line.ledger_id) : isBankLedger(row);
+      if (!relevant) continue;
+      const item = byVoucher.get(row.voucher_id) || {
+        voucher_id: row.voucher_id, voucher_number: row.voucher_number, date: row.date,
+        reference: row.reference, narration: row.narration, bank_amount: 0, ledgers: new Set(),
+      };
+      item.bank_amount = money(item.bank_amount + (Number(row.debit_amount) || 0) - (Number(row.credit_amount) || 0));
+      item.ledgers.add(row.ledger_name);
+      byVoucher.set(row.voucher_id, item);
+    }
+    return [...byVoucher.values()].map(v => ({
+      ...v, ledgers: [...v.ledgers],
+      amount_diff: money(v.bank_amount - target),
+      day_diff: dayDiff(v.date, line.txn_date),
+    })).filter(v => Math.abs(v.amount_diff) <= amountTolerance + 0.005)
+      .sort((a, b) => a.day_diff - b.day_diff || Math.abs(a.amount_diff) - Math.abs(b.amount_diff))
+      .slice(0, 20);
+  };
+
   app.get('/api/bank-recon', authMiddleware, requireCompany, (req, res) => {
     if (!has('bank_reconciliation')) return res.json({ items: [], summary: {} });
-    const items = db.prepare(`SELECT br.*, l.name AS ledger_name FROM bank_reconciliation br
+    const items = db.prepare(`SELECT br.*, l.name AS ledger_name, v.voucher_number AS matched_voucher_number
+      FROM bank_reconciliation br
       LEFT JOIN ledgers l ON l.id = br.ledger_id AND l.company_id = br.company_id
+      LEFT JOIN vouchers v ON v.id = br.matched_voucher_id AND v.company_id = br.company_id
       WHERE br.company_id = ? ORDER BY br.txn_date DESC, br.id DESC`).all([req.companyId]);
+    const reconciled = items.filter(x => x.status === 'reconciled');
+    const unreconciled = items.filter(x => x.status !== 'reconciled');
     const summary = {
       total: items.length,
-      reconciled: items.filter(x => x.status === 'reconciled').length,
-      unreconciled: items.filter(x => x.status === 'unreconciled').length,
+      reconciled: reconciled.length,
+      unreconciled: unreconciled.length,
       amount: money(items.reduce((s,x)=>s+Math.abs(x.amount),0)),
+      statement_net: money(items.reduce((s, x) => s + signedStatementAmount(x), 0)),
+      reconciled_net: money(reconciled.reduce((s, x) => s + signedStatementAmount(x), 0)),
+      unreconciled_net: money(unreconciled.reduce((s, x) => s + signedStatementAmount(x), 0)),
     };
     res.json({ items, summary });
+  });
+
+  // Book-versus-statement position per bank ledger, plus unassigned lines.
+  app.get('/api/bank-recon/summary', authMiddleware, requireCompany, (req, res) => {
+    if (!has('bank_reconciliation')) return res.json({ as_of: null, ledgers: [], unassigned: {}, totals: {} });
+    const asOf = String(req.query.as_of || new Date().toISOString().slice(0, 10));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(asOf))) {
+      return res.status(400).json({ error: 'as_of must be a valid date (YYYY-MM-DD)' });
+    }
+    const ledgers = db.prepare(`SELECT l.id, l.name, g.name AS group_name,
+        (CASE WHEN l.opening_type = 'Cr' THEN -1 ELSE 1 END) * COALESCE(l.opening_balance,0)
+        + COALESCE((SELECT SUM(ve.debit_amount - ve.credit_amount) FROM voucher_entries ve
+            JOIN vouchers v ON v.id = ve.voucher_id AND v.is_cancelled = 0 AND v.date <= ?
+            WHERE ve.ledger_id = l.id),0) AS book_balance
+      FROM ledgers l JOIN account_groups g ON g.id = l.group_id
+      WHERE l.company_id = ? ORDER BY l.name`).all([asOf, req.companyId]).filter(isBankLedger);
+    const items = db.prepare(`SELECT * FROM bank_reconciliation
+      WHERE company_id = ? AND (txn_date IS NULL OR date(txn_date) <= ?)`).all([req.companyId, asOf]);
+    const summarise = rows => {
+      const reconciled = rows.filter(x => x.status === 'reconciled');
+      const unreconciled = rows.filter(x => x.status !== 'reconciled');
+      return {
+        statement_net: money(rows.reduce((s, x) => s + signedStatementAmount(x), 0)),
+        reconciled_net: money(reconciled.reduce((s, x) => s + signedStatementAmount(x), 0)),
+        unreconciled_net: money(unreconciled.reduce((s, x) => s + signedStatementAmount(x), 0)),
+        unreconciled_count: unreconciled.length,
+      };
+    };
+    const rows = ledgers.map(l => {
+      const own = items.filter(x => Number(x.ledger_id) === Number(l.id));
+      const statement = summarise(own);
+      return { id: l.id, name: l.name, group_name: l.group_name,
+        book_balance: money(l.book_balance), ...statement,
+        difference: money(Number(l.book_balance) - statement.statement_net) };
+    });
+    const unassignedRows = items.filter(x => x.ledger_id === null || x.ledger_id === undefined || x.ledger_id === '');
+    const unassigned = summarise(unassignedRows);
+    const totals = {
+      book_balance: money(rows.reduce((s, r) => s + r.book_balance, 0)),
+      statement_net: money(rows.reduce((s, r) => s + r.statement_net, 0) + unassigned.statement_net),
+      reconciled_net: money(rows.reduce((s, r) => s + r.reconciled_net, 0) + unassigned.reconciled_net),
+      unreconciled_net: money(rows.reduce((s, r) => s + r.unreconciled_net, 0) + unassigned.unreconciled_net),
+      unreconciled_count: rows.reduce((s, r) => s + r.unreconciled_count, 0) + unassigned.unreconciled_count,
+    };
+    totals.difference = money(totals.book_balance - totals.statement_net);
+    res.json({ as_of: asOf, ledgers: rows, unassigned, totals });
+  });
+
+  // Ranked voucher candidates for a statement line (used by the match dialog).
+  app.get('/api/bank-recon/:id/candidates', authMiddleware, requireCompany, (req, res) => {
+    if (!has('bank_reconciliation')) return res.json({ line: null, candidates: [] });
+    const line = db.prepare(`SELECT br.*, l.name AS ledger_name FROM bank_reconciliation br
+      LEFT JOIN ledgers l ON l.id = br.ledger_id AND l.company_id = br.company_id
+      WHERE br.id = ? AND br.company_id = ?`).get([req.params.id, req.companyId]);
+    if (!line) return res.status(404).json({ error: 'Bank reconciliation row not found' });
+    const requestedDays = parseInt(req.query.date_tolerance_days, 10);
+    const dateTolerance = Number.isFinite(requestedDays) ? Math.max(0, Math.min(30, requestedDays)) : 2;
+    const amountTolerance = Math.max(0, Number(req.query.amount_tolerance) || 0);
+    const candidates = bankCandidates(line, dateTolerance, amountTolerance);
+    res.json({ line: { ...line, signed_amount: signedStatementAmount(line) }, candidates, date_tolerance_days: dateTolerance, amount_tolerance: amountTolerance });
   });
   app.post('/api/bank-recon', authMiddleware, requireCompany, (req, res) => {
     if (!has('bank_reconciliation')) return res.status(400).json({ error: 'Not available' });
@@ -370,35 +592,26 @@ function registerEnhancements(app, ctx) {
     res.json({ ok: true });
   });
 
-  // Auto-match bank transactions to vouchers
+  // Auto-match bank statement lines to vouchers by the BANK LEDGER movement.
+  // A balanced voucher nets to zero across all entries, so matching on the
+  // whole-voucher total can never work; only the bank/cash leg is relevant.
   app.post('/api/bank-recon/auto-match', authMiddleware, requireCompany, (req, res) => {
-    if (!has('bank_reconciliation')) return res.json({ ok: true, matched: 0 });
-    const { date_tolerance_days = 2, amount_tolerance = 0 } = req.body || {};
-    
-    const unreconciled = db.prepare(`SELECT * FROM bank_reconciliation WHERE company_id = ? AND status = 'unreconciled'`).all([req.companyId]);
-    const vouchers = db.prepare(`SELECT v.id, v.voucher_number, v.date, COALESCE(SUM(ve.debit_amount - ve.credit_amount),0) AS net_amount, l.name AS ledger_name
-      FROM vouchers v LEFT JOIN voucher_entries ve ON ve.voucher_id = v.id
-      LEFT JOIN ledgers l ON l.id = ve.ledger_id AND l.company_id = v.company_id
-      WHERE v.company_id = ? AND v.is_cancelled = 0
-      GROUP BY v.id`).all([req.companyId]);
-    
-    let matched = 0;
-    for (const br of unreconciled) {
-      const candidates = vouchers.filter(v => {
-        const dateDiff = Math.abs(new Date(v.date) - new Date(br.txn_date));
-        const dayDiff = dateDiff / (1000 * 60 * 60 * 24);
-        const amountMatch = Math.abs(v.net_amount - br.amount) <= amount_tolerance;
-        const dateMatch = dayDiff <= date_tolerance_days;
-        return amountMatch && dateMatch;
-      });
-      
+    if (!has('bank_reconciliation')) return res.json({ ok: true, matched: 0, total_unreconciled: 0, ambiguous: 0, unmatched: 0 });
+    const requestedDays = parseInt(req.body?.date_tolerance_days, 10);
+    const dateTolerance = Number.isFinite(requestedDays) ? Math.max(0, Math.min(30, requestedDays)) : 2;
+    const amountTolerance = Math.max(0, Number(req.body?.amount_tolerance) || 0);
+    const unreconciled = db.prepare(`SELECT * FROM bank_reconciliation WHERE company_id = ? AND status <> 'reconciled' ORDER BY txn_date, id`).all([req.companyId]);
+    let matched = 0, ambiguous = 0, unmatched = 0;
+    for (const line of unreconciled) {
+      const candidates = bankCandidates(line, dateTolerance, amountTolerance);
       if (candidates.length === 1) {
         db.prepare("UPDATE bank_reconciliation SET status = 'reconciled', matched_voucher_id = ? WHERE id = ? AND company_id = ?")
-          .run([candidates[0].id, br.id, req.companyId]);
+          .run([candidates[0].voucher_id, line.id, req.companyId]);
         matched++;
-      }
+      } else if (candidates.length > 1) ambiguous++;
+      else unmatched++;
     }
-    res.json({ ok: true, matched, total_unreconciled: unreconciled.length });
+    res.json({ ok: true, matched, total_unreconciled: unreconciled.length, ambiguous, unmatched });
   });
 
   // Import bank statement lines from CSV text
@@ -426,24 +639,30 @@ function registerEnhancements(app, ctx) {
 
   // ==================== RECEIVABLES / PAYABLES AGEING ====================
   app.get('/api/reports/ageing', authMiddleware, requireCompany, (req, res) => {
-    const buckets = [0, 30, 60, 90];
-    const today = new Date();
-    const rows = db.prepare(`SELECT l.id, l.name, g.nature,
-      (CASE WHEN l.opening_type = 'Cr' THEN -1 ELSE 1 END) * COALESCE(l.opening_balance,0)
-        + COALESCE(SUM(ve.debit_amount - ve.credit_amount),0) AS balance,
-      MIN(v.date) AS oldest FROM ledgers l JOIN account_groups g ON g.id = l.group_id
-      LEFT JOIN voucher_entries ve ON ve.ledger_id = l.id
-      LEFT JOIN vouchers v ON v.id = ve.voucher_id
-      WHERE l.company_id = ? AND (ve.id IS NULL OR v.is_cancelled = 0) AND g.name IN ('Sundry Debtors','Sundry Creditors')
-      GROUP BY l.id HAVING ABS(balance) > 0.01`).all([req.companyId]);
-    const data = rows.map(r => {
-      const days = r.oldest ? Math.floor((today - new Date(r.oldest + 'T00:00:00')) / 86400000) : 0;
-      const bucket = days < 30 ? '0-30' : days < 60 ? '31-60' : days < 90 ? '61-90' : '90+';
-      return { name: r.name, nature: r.nature, balance: money(Math.abs(r.balance)), days, bucket };
+    const asOf = String(req.query.as_of || new Date().toISOString().slice(0, 10));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(asOf))) {
+      return res.status(400).json({ error: 'as_of must be a valid date (YYYY-MM-DD)' });
+    }
+    const { receivables, payables } = computeAgeing(db, req.companyId, asOf);
+    const bucketTotals = list => Object.fromEntries(AGE_BUCKETS.map(b => [b, money(list.reduce((s, r) => s + r.buckets[b], 0))]));
+    const receivableBuckets = bucketTotals(receivables);
+    const payableBuckets = bucketTotals(payables);
+    const summary = Object.fromEntries(AGE_BUCKETS.map(b => [b, money(receivableBuckets[b] + payableBuckets[b])]));
+    summary.receivable_buckets = receivableBuckets;
+    summary.payable_buckets = payableBuckets;
+    const totalReceivables = money(receivables.reduce((s, r) => s + r.balance, 0));
+    const totalPayables = money(payables.reduce((s, r) => s + r.balance, 0));
+    summary.total_receivables = totalReceivables;
+    summary.total_payables = totalPayables;
+    summary.net_position = money(totalReceivables - totalPayables);
+    const data = [
+      ...receivables.map(r => ({ name: r.name, nature: 'Receivable', balance: r.balance, days: r.oldest_days, bucket: r.oldest_bucket })),
+      ...payables.map(r => ({ name: r.name, nature: 'Payable', balance: r.balance, days: r.oldest_days, bucket: r.oldest_bucket })),
+    ].sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
+    res.json({
+      as_of: asOf, receivables, payables, data, summary,
+      total: money(totalReceivables + totalPayables),
     });
-    const summary = {};
-    for (const b of ['0-30','31-60','61-90','90+']) summary[b] = money(data.filter(x=>x.bucket===b).reduce((s,x)=>s+x.balance,0));
-    res.json({ data, summary, total: money(data.reduce((s,x)=>s+x.balance,0)) });
   });
 
   // ==================== STOCK REORDER ALERTS ====================
@@ -566,4 +785,4 @@ function registerEnhancements(app, ctx) {
   });
 }
 
-module.exports = { registerEnhancements };
+module.exports = { registerEnhancements, computeAgeing, AGE_BUCKETS };

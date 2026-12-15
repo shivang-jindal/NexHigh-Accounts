@@ -2237,65 +2237,6 @@ app.get('/api/reports/ratios', authMiddleware, (req, res) => {
   });
 });
 
-// ---------- Ageing Analysis ----------
-app.get('/api/reports/ageing', authMiddleware, (req, res) => {
-  const { company_id, as_of } = req.query;
-  const cid = company_id || req.companyId;
-  if (!cid || !as_of) throw new Error('company_id and as_of required');
-  
-  const cutoffDate = new Date(as_of);
-  
-  // Receivables Ageing (Debtors)
-  const receivables = db.prepare(`
-    SELECT l.id, l.name, g.name AS group_name,
-      COALESCE(SUM(CASE WHEN v.date <= ? THEN ve.debit_amount - ve.credit_amount ELSE 0 END),0) AS balance
-    FROM ledgers l
-    JOIN account_groups g ON g.id = l.group_id
-    LEFT JOIN voucher_entries ve ON ve.ledger_id = l.id
-    LEFT JOIN vouchers v ON v.id = ve.voucher_id AND v.is_cancelled = 0
-    WHERE l.company_id = ? AND g.name = 'Sundry Debtors'
-    GROUP BY l.id
-    HAVING balance > 0.005
-    ORDER BY balance DESC`).all([as_of, cid]);
-  
-  // Payables Ageing (Creditors)
-  const payables = db.prepare(`
-    SELECT l.id, l.name, g.name AS group_name,
-      COALESCE(SUM(CASE WHEN v.date <= ? THEN ve.credit_amount - ve.debit_amount ELSE 0 END),0) AS balance
-    FROM ledgers l
-    JOIN account_groups g ON g.id = l.group_id
-    LEFT JOIN voucher_entries ve ON ve.ledger_id = l.id
-    LEFT JOIN vouchers v ON v.id = ve.voucher_id AND v.is_cancelled = 0
-    WHERE l.company_id = ? AND g.name = 'Sundry Creditors'
-    GROUP BY l.id
-    HAVING balance < -0.005
-    ORDER BY balance ASC`).all([as_of, cid]);
-  
-  // For ageing buckets, we need invoice-level data
-  // This is a simplified version using total balances
-  const buckets = [0, 30, 60, 90, 180, 365];
-  
-  const formatAgeing = (parties, type) => {
-    return parties.map(p => {
-      // In a real implementation, this would use invoice dates
-      // For now, return total in current bucket with note
-      return { ...p, balance: money(p.balance), 
-        buckets: { '0-30': money(p.balance), '31-60': 0, '61-90': 0, '91-180': 0, '180+': 0 } };
-    });
-  };
-  
-  res.json({
-    as_of,
-    receivables: formatAgeing(receivables, 'receivable'),
-    payables: formatAgeing(payables, 'payable'),
-    summary: {
-      total_receivables: money(receivables.reduce((s, r) => s + r.balance, 0)),
-      total_payables: money(payables.reduce((s, r) => s + Math.abs(r.balance), 0)),
-      net_position: money(receivables.reduce((s, r) => s + r.balance, 0) - payables.reduce((s, r) => s + Math.abs(r.balance), 0))
-    }
-  });
-});
-
 // ---------- Period comparison with % change ----------
 app.get('/api/reports/compare', authMiddleware, (req, res) => {
   const { company_id, from, to, prev_from, prev_to } = req.query;

@@ -20,6 +20,9 @@
 
 ## Evidence currently available
 
-The local regression suite covers the wholesale lifecycle and the control tower
-against isolated SQL.js databases. It does not prove a live cloud integration,
-statutory filing, external label printer, or customer pilot.
+The local regression suite covers the wholesale lifecycle, the control tower,
+bill-level ageing, bank reconciliation matching/summary and the data-validation
+scanner against isolated SQL.js databases. It does not prove a live cloud
+integration, statutory filing, external label printer, or customer pilot.
+See `docs/operations/REPORTS-AND-RECONCILIATION.md` for the exact semantics and
+covered cases.

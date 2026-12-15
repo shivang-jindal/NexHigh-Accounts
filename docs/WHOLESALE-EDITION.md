@@ -164,6 +164,13 @@ encrypted AI key; **audit `scrubSecrets`**.
 cancelled-voucher exclusion; `as_of` correctness. (After re-keying, re-run and
 require TB/BS diff = 0.)
 
+**Reconciliation features (isolated API tests)** — bill-level debtor/creditor
+ageing with FIFO payment application and advances; bank reconciliation matching
+on the bank-ledger leg with candidate ranking and book-versus-statement summary;
+read-only validation of voucher balance, trial balance, cross-company
+references, duplicate voucher numbers/party codes and stock integrity. Details
+in `docs/operations/REPORTS-AND-RECONCILIATION.md`.
+
 **Phase 1 (live schema migration test)** — `stock_items` textile columns added
 non-breaking; `batches` + `textile_dims` created; existing rows intact. No app
 console errors; `node --check` passes.

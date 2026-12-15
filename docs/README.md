@@ -47,6 +47,11 @@ No passwords are stored in this repository or printed by `start.bat`.
 - 10 toggleable feature flags (GST, Inventory, Payroll, AI Assistant, etc.)
 - Double-entry vouchers with balancing enforcement
 - Reports: Trial Balance, P&L, Balance Sheet, Day Book, Ledger, Stock Summary
+- Bill-level receivables/payables ageing with FIFO payment application and advances
+- Bank reconciliation with signed statement summaries, ranked voucher candidates,
+  and bank-ledger-aware auto-matching
+- Read-only data validation: voucher balance, trial balance, cross-company
+  references, duplicate voucher numbers/party codes and stock integrity
 - AI assistant integration (configure API key in Settings)
 - Operations Control Tower: fulfillment board, overdue commitments, stock-risk
   KPIs, receivables signal, and company-scoped order CSV export

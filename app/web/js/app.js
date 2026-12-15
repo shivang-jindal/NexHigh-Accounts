@@ -1948,11 +1948,23 @@ const app = {
   async deleteForexRate(id) { if (!confirm('Delete forex rate?')) return; try { await api('DELETE', '/forex/rates/' + id); toast('Forex rate deleted', 'success'); this.render('currencies'); } catch(e) { toast(e.message,'error'); } },
 
   async pageBankRecon() {
-    const [data, ledgers] = await Promise.all([api('GET','/bank-recon'), api('GET', `/companies/${state.companyId}/ledgers`)]);
-    const bankLedgers = ledgers.filter(l => /bank/i.test(l.group_name || l.name));
-    const rows = data.items.map(x => `<tr><td>${esc(x.txn_date)}</td><td>${esc(x.description||'')}</td><td class="num ${x.amount<0?'neg':'pos'}">${money(x.amount)}</td><td>${esc(x.direction||'')}</td><td>${x.status==='reconciled'?'<span class="badge badge-ok">Matched</span>':'<span class="badge badge-warn">Unreconciled</span>'}</td><td><div class="row-actions">${x.status!=='reconciled'?`<button class="btn ghost sm" onclick="app.matchBank(${x.id})">Match</button>`:''}<button class="btn ghost sm btn-danger-ghost" onclick="app.delBank(${x.id})">Del</button></div></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No bank transactions. Add below or import a CSV.</td></tr>';
+    const [data, ledgers, position] = await Promise.all([
+      api('GET','/bank-recon'),
+      api('GET', `/companies/${state.companyId}/ledgers`),
+      api('GET','/bank-recon/summary').catch(() => null),
+    ]);
+    const bankLedgers = ledgers.filter(l => /bank|cash/i.test(l.group_name || '') || /bank/i.test(l.name));
+    const rows = data.items.map(x => `<tr><td>${esc(x.txn_date)}</td><td>${esc(x.description||'')}${x.matched_voucher_number ? `<div class="muted" style="font-size:11px">Voucher ${esc(x.matched_voucher_number)}</div>` : ''}</td><td class="num ${x.amount<0?'neg':'pos'}">${money(x.amount)}</td><td>${esc(x.direction||'')}</td><td>${x.status==='reconciled'?'<span class="badge badge-ok">Matched</span>':'<span class="badge badge-warn">Unreconciled</span>'}</td><td><div class="row-actions">${x.status!=='reconciled'?`<button class="btn ghost sm" onclick="app.openBankMatch(${x.id})">Match</button>`:''}<button class="btn ghost sm btn-danger-ghost" onclick="app.delBank(${x.id})">Del</button></div></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No bank transactions. Add below or import a CSV.</td></tr>';
+    const bookBalance = position?.totals?.book_balance ?? null;
+    const difference = position?.totals?.difference ?? null;
     $('#pageBody').innerHTML = `
-      <div class="feature-cards"><div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-bank"></use></svg></div><h3>Transactions</h3><p style="font-family:var(--mono);font-size:18px">${data.summary.total}</p></div><div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></div><h3>Reconciled</h3><p style="font-family:var(--mono);font-size:18px;color:var(--cr)">${data.summary.reconciled}</p></div><div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg></div><h3>Unreconciled</h3><p style="font-family:var(--mono);font-size:18px;color:var(--amber)">${data.summary.unreconciled}</p></div></div>
+      <div class="feature-cards">
+        <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-bank"></use></svg></div><h3>Book Balance</h3><p style="font-family:var(--mono);font-size:18px">${bookBalance === null ? '—' : money(bookBalance)}</p><p>per ledger records</p></div>
+        <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-note"></use></svg></div><h3>Statement Net</h3><p style="font-family:var(--mono);font-size:18px">${money(data.summary.statement_net)}</p><p>${data.summary.total} imported line(s)</p></div>
+        <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></div><h3>Reconciled</h3><p style="font-family:var(--mono);font-size:18px;color:var(--cr)">${data.summary.reconciled}</p><p>${money(data.summary.reconciled_net)} net</p></div>
+        <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg></div><h3>Unreconciled</h3><p style="font-family:var(--mono);font-size:18px;color:var(--amber)">${data.summary.unreconciled}</p><p>${money(data.summary.unreconciled_net)} net</p></div>
+        <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-scale"></use></svg></div><h3>Book vs Statement</h3><p style="font-family:var(--mono);font-size:18px;color:${difference === 0 ? 'var(--cr)' : 'var(--amber)'}">${difference === null ? '—' : money(difference)}</p><p>difference</p></div>
+      </div>
       <div class="card"><div class="card-header"><div class="card-title">Bank Statement Lines</div></div><div class="card-body">
         <div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>Direction</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>
         <div class="section-title" style="margin-top:16px">Add Transaction</div>
@@ -1967,7 +1979,27 @@ const app = {
       </div></div>`;
   },
   async addBankTxn() { try { await api('POST','/bank-recon',{ledger_id:$('#bank-ledger').value||null,txn_date:$('#bank-date').value,description:$('#bank-desc').value,amount:$('#bank-amount').value,reference:$('#bank-ref').value}); toast('Transaction added','success'); this.render('bank-recon'); } catch(e){toast(e.message,'error');} },
-  async matchBank(id) { const v = prompt('Voucher ID to match (optional):',''); await api('PUT',`/bank-recon/${id}/match`,{voucher_id:v||null}); toast('Marked as reconciled','success'); this.render('bank-recon'); },
+  async openBankMatch(id) {
+    const d = await api('GET', `/bank-recon/${id}/candidates`);
+    const line = d.line;
+    const options = d.candidates.map(c => `<option value="${c.voucher_id}">${esc(c.date)} · ${esc(c.voucher_number)} · ${esc(c.ledgers.join(', '))} · ${money(c.bank_amount)}${c.amount_diff ? ` (diff ${money(c.amount_diff)})` : ''}</option>`).join('');
+    $('#modalTitle').textContent = `Match ${fmtDate(line.txn_date)} · ${money(line.signed_amount)}`;
+    $('#modalBody').innerHTML = `
+      <p class="modal-hint">${esc(line.description || 'Bank statement line')}${line.reference ? ` · ${esc(line.reference)}` : ''}${line.ledger_name ? ` · ${esc(line.ledger_name)}` : ''}</p>
+      <div class="form-group"><label class="form-label">Voucher</label>
+        <select class="form-control" id="bank-match-voucher"><option value="">Mark reconciled without a voucher</option>${options}</select>
+      </div>
+      ${d.candidates.length ? '' : '<p class="modal-hint">No voucher matches this line within the tolerance. You can mark it reconciled manually or adjust the tolerance.</p>'}
+      <div class="form-actions"><button class="btn solid" onclick="app.confirmBankMatch(${id})">Match</button><button class="btn ghost" onclick="app.closeModal()">Cancel</button></div>`;
+    $('#modal').style.display = 'flex';
+  },
+  async confirmBankMatch(id) {
+    const voucher = $('#bank-match-voucher').value;
+    try {
+      await api('PUT',`/bank-recon/${id}/match`,{voucher_id:voucher||null});
+      this.closeModal(); toast('Marked as reconciled','success'); this.render('bank-recon');
+    } catch (e) { toast(e.message, 'error'); }
+  },
   async delBank(id) { if(!confirm('Delete line?'))return; await api('DELETE','/bank-recon/'+id); this.render('bank-recon'); },
   async importBankCSV() { const csv = prompt('Paste CSV (header row + Date,Description,Amount):'); if(!csv)return; const r=await api('POST','/bank-recon/import',{csv,ledger_id:$('#bank-ledger').value||null}); toast(`Imported ${r.imported} lines`,'success'); this.render('bank-recon'); },
 
@@ -1978,17 +2010,22 @@ const app = {
     if (amt === null) return;
     try {
       const r = await api('POST', '/bank-recon/auto-match', { date_tolerance_days: parseInt(days) || 2, amount_tolerance: parseFloat(amt) || 0 });
-      toast(`Auto-matched ${r.matched} of ${r.total_unreconciled} transactions`, 'success');
+      toast(`Auto-matched ${r.matched} of ${r.total_unreconciled} transactions${r.ambiguous ? ` · ${r.ambiguous} ambiguous` : ''}${r.unmatched ? ` · ${r.unmatched} unmatched` : ''}`, 'success');
       this.render('bank-recon');
     } catch (e) { toast(e.message, 'error'); }
   },
 
   async pageReceivables() {
-    const d = await api('GET','/reports/ageing');
-    const rows = d.data.map(x => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.nature)}</td><td class="num">${money(x.balance)}</td><td class="num">${x.days}</td><td><span class="badge ${x.bucket==='90+'?'badge-danger':x.bucket==='90+'?'badge-warn':'badge-info'}">${x.bucket}</span></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No outstanding balances.</td></tr>';
+    const d = await api('GET','/reports/ageing', null, { query: { company_id: state.companyId } });
+    const rows = d.data.map(x => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.nature)}</td><td class="num">${money(x.balance)}</td><td class="num">${x.days}</td><td><span class="badge ${x.bucket==='180+'?'badge-danger':x.bucket==='91-180'?'badge-warn':'badge-info'}">${esc(x.bucket)}</span></td></tr>`).join('') || '<tr><td colspan="5" class="empty">No outstanding balances.</td></tr>';
+    const receivableBuckets = d.summary.receivable_buckets || d.summary;
+    const overdue = money((receivableBuckets['91-180'] || 0) + (receivableBuckets['180+'] || 0));
     $('#pageBody').innerHTML = `<div class="feature-cards">
-      ${['0-30','31-60','61-90','90+'].map((b,i)=>`<div class="feature-card"><div class="fc-icon">${['<svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>','<svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>','<svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>','<svg class="icon" aria-hidden="true"><use href="#i-siren"></use></svg>'][i]}</div><h3>${b} days</h3><p style="font-family:var(--mono);font-size:18px">${money(d.summary[b])}</p></div>`).join('')}
-      </div><div class="card"><div class="card-header"><div class="card-title">Outstanding Ageing — Total ${money(d.total)}</div></div><div class="card-body"><div class="table-wrap"><table class="data"><thead><tr><th>Party</th><th>Type</th><th class="num">Balance</th><th class="num">Days</th><th>Bucket</th></tr></thead><tbody>${rows}</tbody></table></div></div></div>`;
+      <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-card"></use></svg></div><h3>Receivables</h3><p style="font-family:var(--mono);font-size:18px">${money(d.summary.total_receivables)}</p></div>
+      <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-currency"></use></svg></div><h3>Payables</h3><p style="font-family:var(--mono);font-size:18px">${money(d.summary.total_payables)}</p></div>
+      <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-scale"></use></svg></div><h3>Net Position</h3><p style="font-family:var(--mono);font-size:18px;color:${d.summary.net_position>=0?'var(--cr)':'var(--rose)'}">${money(d.summary.net_position)}</p></div>
+      <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-siren"></use></svg></div><h3>Over 90 days</h3><p style="font-family:var(--mono);font-size:18px;color:var(--amber)">${overdue}</p></div>
+      </div><div class="card"><div class="card-header"><div class="card-title">Outstanding Ageing — As on ${fmtDate(d.as_of)}</div></div><div class="card-body"><div class="table-wrap"><table class="data"><thead><tr><th>Party</th><th>Type</th><th class="num">Balance</th><th class="num">Oldest days</th><th>Bucket</th></tr></thead><tbody>${rows}</tbody></table></div></div></div>`;
   },
 
   async pageDayEnd() {
@@ -2302,7 +2339,7 @@ const app = {
     state.fxRates = rates;
     const countryOpts = countries.map(c => `<option value="${c.code}">${esc(c.name)} — ${esc(c.currency)} (${esc(c.taxName)} ${c.taxRate}%)</option>`).join('');
     const dupeRows = dupes.map(d => `<tr><td>${esc(d.key)}</td><td>${d.count}</td><td>${esc(d.names.join(', '))}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No duplicate ledgers found.</td></tr>';
-    const issueRows = validation.issues.map(i => `<tr><td><span class="badge ${i.severity === 'high' ? 'badge-danger' : 'badge-warn'}">${esc(i.severity)}</span></td><td>${esc(i.type.replace(/_/g, ' '))}</td><td>${i.count || i.difference || '—'}</td></tr>`).join('') || '<tr><td colspan="3" class="empty"><span class="badge badge-ok">All checks passed</span> — no data issues found.</td></tr>';
+    const issueRows = validation.issues.map(i => `<tr><td><span class="badge ${i.severity === 'high' ? 'badge-danger' : 'badge-warn'}">${esc(i.severity)}</span></td><td>${esc(i.type.replace(/_/g, ' '))}${i.message ? `<div class="muted" style="font-size:12px">${esc(i.message)}</div>` : ''}${i.samples && i.samples.length ? `<details><summary>${i.samples.length} sample(s)</summary><code style="font-size:11px;white-space:pre-wrap">${esc(JSON.stringify(i.samples, null, 1))}</code></details>` : ''}</td><td>${i.count || i.difference || '—'}</td></tr>`).join('') || '<tr><td colspan="3" class="empty"><span class="badge badge-ok">All checks passed</span> — no data issues found.</td></tr>';
 
     $('#pageBody').innerHTML = `
       <div class="feature-cards">
@@ -2313,7 +2350,7 @@ const app = {
         <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-wallet"></use></svg></div><h3>Currency Converter</h3><p>Convert between currencies using editable reference rates.</p><button class="btn ghost sm" onclick="app.scrollTool('toolFX')">Open Tool</button></div>
         <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-trend"></use></svg></div><h3>EMI / Interest</h3><p>Loan EMI and simple interest in one place.</p><button class="btn ghost sm" onclick="app.scrollTool('toolEMI')">Open Tool</button></div>
         <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></div><h3>Duplicate Ledgers</h3><p>Find ledgers with the same name (case-insensitive).</p><span class="badge ${dupes.length ? 'badge-warn' : 'badge-ok'}">${dupes.length} found</span></div>
-        <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></div><h3>Data Validation</h3><p>Scan for unbalanced vouchers, orphan ledgers, single-entry vouchers.</p><span class="badge ${validation.issueCount ? 'badge-warn' : 'badge-ok'}">${validation.issueCount} issues</span></div>
+        <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></div><h3>Data Validation</h3><p>Reconciles vouchers, ledgers, trial balance, party codes and stock integrity.</p><span class="badge ${validation.issueCount ? 'badge-warn' : 'badge-ok'}">${validation.issueCount} issues${validation.trialBalance ? ` · TB ${validation.trialBalance.balanced ? 'balanced' : 'off by ' + money(validation.trialBalance.difference)}` : ''}</span></div>
       </div>
 
       <div class="card" id="toolEMI"><div class="card-header"><div class="card-title">EMI / Interest Calculator</div></div><div class="card-body">
@@ -4521,41 +4558,41 @@ const app = {
 
   // ---------- Ageing Analysis ----------
   async pageAgeing() {
-    const asOf = new Date().toISOString().slice(0, 10);
+    const asOf = state.ageingAsOf || new Date().toISOString().slice(0, 10);
     const d = await api('GET', '/reports/ageing', null, { query: { company_id: state.companyId, as_of: asOf } });
-    
-    const recRows = d.receivables.map(r => 
-      `<tr><td>${esc(r.name)}</td><td class="num">${money(r.buckets['0-30'])}</td>
-        <td class="num">${money(r.buckets['31-60'])}</td><td class="num">${money(r.buckets['61-90'])}</td>
-        <td class="num">${money(r.buckets['91-180'])}</td><td class="num">${money(r.buckets['180+'])}</td>
+    const buckets = ['0-30', '31-60', '61-90', '91-180', '180+'];
+    const ageingRows = list => list.map(r =>
+      `<tr><td>${esc(r.name)}</td>${buckets.map(b => `<td class="num">${money(r.buckets[b])}</td>`).join('')}
+        <td class="num">${r.advance ? money(r.advance) : '—'}</td>
         <td class="num"><b>${money(r.balance)}</b></td></tr>`).join('');
-    
-    const payRows = d.payables.map(r => 
-      `<tr><td>${esc(r.name)}</td><td class="num">${money(r.buckets['0-30'])}</td>
-        <td class="num">${money(r.buckets['31-60'])}</td><td class="num">${money(r.buckets['61-90'])}</td>
-        <td class="num">${money(r.buckets['91-180'])}</td><td class="num">${money(r.buckets['180+'])}</td>
-        <td class="num"><b>${money(r.balance)}</b></td></tr>`).join('');
-    
+
     $('#pageBody').innerHTML = `
       <div class="feature-cards">
         <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-card"></use></svg></div><h3>Total Receivables</h3><p style="font-family:var(--mono);font-size:18px">${money(d.summary.total_receivables)}</p></div>
         <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-currency"></use></svg></div><h3>Total Payables</h3><p style="font-family:var(--mono);font-size:18px">${money(d.summary.total_payables)}</p></div>
         <div class="feature-card"><div class="fc-icon"><svg class="icon" aria-hidden="true"><use href="#i-scale"></use></svg></div><h3>Net Position</h3><p style="font-family:var(--mono);font-size:18px;color:${d.summary.net_position >= 0 ? 'var(--cr)' : 'var(--rose)'}">${money(d.summary.net_position)}</p></div>
       </div>
-      
+      <div class="card" style="margin-top:12px"><div class="card-header"><div class="card-title">Ageing date</div>
+        <div style="display:flex;gap:8px;align-items:center"><input type="date" class="form-control sm" id="ageing-date" value="${asOf}" onchange="app.setAgeingDate(this.value)" style="width:170px"><button class="btn ghost sm" onclick="app.setAgeingDate(document.getElementById('ageing-date').value)">Refresh</button></div></div>
+        <div class="card-body"><span class="muted">Open bills are aged from their voucher date. Payments are applied to the oldest bills first; unapplied payments appear as advances.</span></div></div>
+
       <div class="card" style="margin-top:12px"><div class="card-header"><div class="card-title">Receivables Ageing (Sundry Debtors)</div>
         <div style="font-size:12px;color:var(--muted)">As on ${fmtDate(asOf)}</div></div>
         <div class="card-body">${d.receivables.length ? `<div class="table-wrap"><table class="data">
-          <thead><tr><th>Customer</th><th class="num">0-30</th><th class="num">31-60</th><th class="num">61-90</th><th class="num">91-180</th><th class="num">180+</th><th class="num">Total</th></tr></thead>
-          <tbody>${recRows}</tbody>
+          <thead><tr><th>Customer</th>${buckets.map(b => `<th class="num">${b}</th>`).join('')}<th class="num">Advance</th><th class="num">Total</th></tr></thead>
+          <tbody>${ageingRows(d.receivables)}</tbody>
         </table></div>` : '<div class="empty">No outstanding receivables.</div>'}</div></div>
-      
+
       <div class="card" style="margin-top:12px"><div class="card-header"><div class="card-title">Payables Ageing (Sundry Creditors)</div>
         <div style="font-size:12px;color:var(--muted)">As on ${fmtDate(asOf)}</div></div>
         <div class="card-body">${d.payables.length ? `<div class="table-wrap"><table class="data">
-          <thead><tr><th>Supplier</th><th class="num">0-30</th><th class="num">31-60</th><th class="num">61-90</th><th class="num">91-180</th><th class="num">180+</th><th class="num">Total</th></tr></thead>
-          <tbody>${payRows}</tbody>
+          <thead><tr><th>Supplier</th>${buckets.map(b => `<th class="num">${b}</th>`).join('')}<th class="num">Advance</th><th class="num">Total</th></tr></thead>
+          <tbody>${ageingRows(d.payables)}</tbody>
         </table></div>` : '<div class="empty">No outstanding payables.</div>'}</div></div>`;
+  },
+  setAgeingDate(value) {
+    state.ageingAsOf = value || new Date().toISOString().slice(0, 10);
+    this.render('ageing');
   },
 
   async pageCompare() {
