@@ -80,8 +80,11 @@ the existing voucher-module access restriction.
 ## Current limits
 
 - Stock reservations are company-wide per item; they do not allocate a specific
-  warehouse, rack, or textile batch. Dispatch movements therefore do not claim
-  warehouse-level picking accuracy.
+  warehouse, rack, or textile batch. A godown chosen at dispatch is recorded on
+  the dispatch stock movement (warehouse attribution), but the reservation
+  itself does not prove warehouse-level picking accuracy. Batch selection in
+  the order flow is still not implemented; batches are maintained in the
+  inventory master.
 - The tax posting is a single configured tax output ledger. It does not split
   local and interstate GST or calculate statutory invoice fields. Accountant
   review and jurisdiction-specific tax validation are required before use for

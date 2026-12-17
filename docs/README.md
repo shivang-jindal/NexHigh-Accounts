@@ -47,6 +47,9 @@ No passwords are stored in this repository or printed by `start.bat`.
 - 10 toggleable feature flags (GST, Inventory, Payroll, AI Assistant, etc.)
 - Double-entry vouchers with balancing enforcement
 - Reports: Trial Balance, P&L, Balance Sheet, Day Book, Ledger, Stock Summary
+- Textile stock masters: SKU, barcode, HSN/GST, material, colour, design, style,
+  selling unit and unit factor, with a batch-wise inventory view (godown,
+  quantity, rate, manufacturing/expiry dates)
 - Bill-level receivables/payables ageing with FIFO payment application and advances
 - Bank reconciliation with signed statement summaries, ranked voucher candidates,
   and bank-ledger-aware auto-matching

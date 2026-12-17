@@ -10,6 +10,7 @@ NexHigh Accounts/
 │   ├── server/                 # Express API, encrypted DB facade, migrations
 │   │   ├── server.js           # authentication, static serving, module wiring
 │   │   ├── modules.js          # accounting, orders, inventory and domain APIs
+│   │   ├── inventory.js        # stock item masters and batch inventory
 │   │   ├── operations.js       # read-only operations control tower
 │   │   ├── enhance.js          # dashboards, alerts, reconciliation and reports
 │   │   └── test/               # isolated SQL.js API regression tests

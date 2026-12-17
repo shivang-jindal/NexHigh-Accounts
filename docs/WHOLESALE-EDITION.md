@@ -61,7 +61,7 @@ live Google/Firestore testing remains separate.
 | **Phase 1 — Domain model** | ✅ Core + textile (this session) | Preserved double-entry, multi-company, ledgers, voucher history, reports, inventory movements. Added **non-breaking** textile `stock_items` columns + `batches` + `textile_dims`. Existing companies & opening balances unaffected. Full design §3. |
 | **Phase 2 — Wholesale order management** | ✅ Core workflow implemented | Additive order, line, reservation, event, payment, and return tables; draft→quote→confirm→reserve→pick→pack→dispatch→invoice→payment; partial dispatch and returns; posts to existing vouchers and stock journals. See `docs/WHOLESALE-ORDERS.md` for tested scope and limits. |
 | **Phase 3 — Customer & supplier management** | ✅ Ledger-backed profiles + credit controls | Non-breaking party type/code/credit-term fields, duplicate-code checks, profile summary with voucher-derived balances and order exposure, customer credit-limit gate with audited admin exception, invoice due dates and overdue order totals. Existing statements, ageing, payments and purchase history remain ledger-backed. Company-level `allowedCompanyIds` applies. |
-| **Phase 4 — Business intelligence** | ⚠ Existing reports + new wholesale view; partial | Added voucher-backed sales trend and customer summaries, stock availability/reorder alerts, linked order dispatch aging, and godown movement totals. Full stock-turnover accounting and warehouse-attributed order dispatch are not implemented. |
+| **Phase 4 — Business intelligence** | ✅ Core reporting implemented | Voucher-backed sales trend and customer summaries, stock availability/reorder alerts, linked order dispatch aging, godown movement totals, **weighted-average stock turnover per item** (COGS, average inventory, ratio, days, dispatch quantity), and **warehouse-attributed order dispatch** (a godown chosen at dispatch is written to the stock movement). Valuation is weighted-average, not FIFO. |
 | **Phase 5 — Integration** | ⚠ Local and cloud schema points; integrations unverified | CSV import/export exists; barcode and textile fields are stored; cloud schema sync now includes party/textile/order tables. No live cloud sync or third-party label, WhatsApp, payment-provider, or GST/e-invoice test has run. |
 | **Phase 6 — Usability** | ✅ Present | Fast voucher entry, product search, keyboard nav (F1–F11, arrows, Enter, Ctrl+K), bulk stock, clear balances, printable docs, backup/recovery. |
 | **Phase 7 — Testing & release** | ✅ Security + reports re-verified | See test report §5 + accountant checklist §6. Synthetic data recommended for demos. |
@@ -91,6 +91,12 @@ New `batches(id, company_id, stock_item_id, batch_no, lot_no, mfg_date,
 expiry_date, color, design, qty, rate, godown_id)`. New `textile_dims(kind,name)`
 for colour/design/material taxonomy. Godowns + `stock_transfer` for warehouse
 locations (`docs` module).
+
+The stock-item form exposes the full textile field set with server-side
+validation (HSN 4–8 digits, GST 0–100, positive unit factor). The Batches page
+lists batch rows with godown, quantity, rate and manufacturing/expiry dates and
+supports create, edit and delete. Batch quantities are master-data bookkeeping;
+stock valuation still comes from `stock_journal`/`stock_movements`.
 
 ### 3.3 Phase 2 order flow (preserves accounting)
 Single source of truth stays **vouchers**. The implementation adds
