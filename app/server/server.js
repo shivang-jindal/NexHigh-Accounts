@@ -23,6 +23,9 @@ const SERVICE_APPS = Object.freeze({
   manufacturing: { appId: '1:930521293017:web:501109d61d24fe8b9c5ec8' },
   tools: { appId: '1:930521293017:web:95f556e095df58679c5ec8' },
   financial: { appId: '1:930521293017:web:3a9484a1f6b7392f9c5ec8' },
+  // nexhub-github project, web app "NexHigh Accounts Web". A separate Firebase
+  // project from the entries above, so it has its own service key.
+  nexhub: { appId: '1:558198861790:web:bb604aba9f626ba6c1b74f' },
 });
 
 // Express 4 does not forward rejected promises from async handlers to next().
