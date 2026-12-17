@@ -611,7 +611,7 @@ function registerExtras(app, ctx) {
     const company = db.prepare('SELECT * FROM companies WHERE id = ?').get([cid]);
     if (!company) return res.status(404).json({ error: 'Company not found' });
     const tables = ['account_groups','ledgers','voucher_types','vouchers','voucher_entries',
-      'stock_groups','units','godowns','stock_items','stock_journal','stock_movements',
+      'stock_groups','units','godowns','stock_items','stock_journal','stock_movements','batches',
       'cost_centers','cost_categories','voucher_templates','recurring_vouchers','period_locks',
       'custom_fields','custom_field_values','app_notes'];
     // Child tables have no company_id — scope them through their parent.
@@ -636,11 +636,11 @@ function registerExtras(app, ctx) {
     if (!cid) return res.status(400).json({ error: 'Select a company first' });
     if (payload.data && payload.data.notes && !payload.data.app_notes) payload.data.app_notes = payload.data.notes;
     const order = ['account_groups','stock_groups','units','godowns','ledgers','voucher_types','vouchers',
-      'voucher_entries','stock_items','stock_journal','stock_movements','cost_centers','cost_categories',
+      'voucher_entries','stock_items','stock_journal','stock_movements','batches','cost_centers','cost_categories',
       'voucher_templates','recurring_vouchers','period_locks','custom_fields','custom_field_values','app_notes'];
     const direct = new Set(['account_groups','ledgers','voucher_types','vouchers','stock_groups','units',
       'godowns','stock_items','stock_journal','cost_centers','cost_categories','voucher_templates',
-      'recurring_vouchers','period_locks','custom_fields','app_notes']);
+      'recurring_vouchers','period_locks','custom_fields','app_notes','batches']);
     // Foreign keys must be remapped: imported rows get new ids in the target company.
     const fkMap = {
       account_groups: { parent_id: 'account_groups' },
@@ -650,6 +650,7 @@ function registerExtras(app, ctx) {
       voucher_entries: { voucher_id: 'vouchers', ledger_id: 'ledgers' },
       stock_items: { stock_group_id: 'stock_groups', unit_id: 'units' },
       stock_movements: { stock_journal_id: 'stock_journal', stock_item_id: 'stock_items', godown_id: 'godowns' },
+      batches: { stock_item_id: 'stock_items', godown_id: 'godowns' },
       custom_field_values: { field_id: 'custom_fields' },
       voucher_templates: { voucher_type_id: 'voucher_types' },
       recurring_vouchers: { template_id: 'voucher_templates' },
@@ -685,9 +686,11 @@ function registerExtras(app, ctx) {
           const needCustomValues = replacing('custom_field_values') || replacing('custom_fields');
           const needVoucherEntries = replacing('voucher_entries') || replacing('vouchers') || replacing('ledgers') || replacing('voucher_types');
           const needStockMovements = replacing('stock_movements') || replacing('stock_journal') || replacing('stock_items') || replacing('godowns');
+          const needBatches = replacing('batches') || replacing('stock_items') || replacing('godowns');
           if (needCustomValues) db.prepare('DELETE FROM custom_field_values WHERE field_id IN (SELECT id FROM custom_fields WHERE company_id = ?)').run([cid]);
           if (needVoucherEntries) db.prepare('DELETE FROM voucher_entries WHERE voucher_id IN (SELECT id FROM vouchers WHERE company_id = ?)').run([cid]);
           if (needStockMovements) db.prepare('DELETE FROM stock_movements WHERE stock_journal_id IN (SELECT id FROM stock_journal WHERE company_id = ?)').run([cid]);
+          if (needBatches) db.prepare('DELETE FROM batches WHERE company_id = ?').run([cid]);
           if (replacing('account_groups')) db.prepare('UPDATE account_groups SET parent_id = NULL WHERE company_id = ?').run([cid]);
           if (replacing('stock_groups')) db.prepare('UPDATE stock_groups SET parent_id = NULL WHERE company_id = ?').run([cid]);
           if (replacing('cost_centers')) db.prepare('UPDATE cost_centers SET parent_id = NULL WHERE company_id = ?').run([cid]);
