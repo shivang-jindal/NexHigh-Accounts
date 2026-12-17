@@ -25,6 +25,85 @@ function dayDiff(fromDate, toDate) {
 }
 
 /**
+ * Weighted-average stock turnover for a period.
+ *
+ * Opening quantity is the item's opening quantity plus net movements before
+ * `from`. Opening value uses the weighted-average inward cost, so prior
+ * outwards are valued consistently instead of being guessed. Cost of goods
+ * sold is the period's outward quantity at the weighted-average cost of the
+ * opening pool plus period inwards. Dispatch quantity counts outward movements
+ * whose stock journal references a wholesale order (SO-...). This is an
+ * average-cost estimate, not FIFO, and inter-godown transfers participate as
+ * ordinary inward/outward movements.
+ */
+function computeStockTurnover(db, companyId, from, to) {
+  const items = db.prepare(`SELECT si.id, si.name, si.sku, si.opening_quantity, si.opening_rate, si.opening_value
+    FROM stock_items si WHERE si.company_id = ? ORDER BY si.name`).all([companyId]);
+  const periodDays = Math.max(1, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1);
+  const rows = [];
+  for (const item of items) {
+    const prior = db.prepare(`SELECT
+        COALESCE(SUM(CASE WHEN sm.is_inward = 1 THEN sm.qty ELSE -sm.qty END),0) AS net_qty,
+        COALESCE(SUM(CASE WHEN sm.is_inward = 1 THEN sm.qty ELSE 0 END),0) AS inward_qty,
+        COALESCE(SUM(CASE WHEN sm.is_inward = 1 THEN sm.amount ELSE 0 END),0) AS inward_value
+      FROM stock_movements sm JOIN stock_journal sj ON sj.id = sm.stock_journal_id
+      WHERE sj.company_id = ? AND sj.is_cancelled = 0 AND sm.stock_item_id = ? AND sj.date < ?`)
+      .get([companyId, item.id, from]);
+    const period = db.prepare(`SELECT
+        COALESCE(SUM(CASE WHEN sm.is_inward = 1 THEN sm.qty ELSE 0 END),0) AS inward_qty,
+        COALESCE(SUM(CASE WHEN sm.is_inward = 1 THEN sm.amount ELSE 0 END),0) AS inward_value,
+        COALESCE(SUM(CASE WHEN sm.is_inward = 0 THEN sm.qty ELSE 0 END),0) AS outward_qty,
+        COALESCE(SUM(CASE WHEN sm.is_inward = 0 AND sj.reference LIKE 'SO-%' THEN sm.qty ELSE 0 END),0) AS dispatch_qty
+      FROM stock_movements sm JOIN stock_journal sj ON sj.id = sm.stock_journal_id
+      WHERE sj.company_id = ? AND sj.is_cancelled = 0 AND sm.stock_item_id = ? AND sj.date BETWEEN ? AND ?`)
+      .get([companyId, item.id, from, to]);
+    const seedQty = Number(item.opening_quantity || 0);
+    const seedValue = seedQty * Number(item.opening_rate || 0);
+    const poolBeforeQty = seedQty + Number(prior.inward_qty || 0);
+    const poolBeforeValue = seedValue + Number(prior.inward_value || 0);
+    const openingQty = seedQty + Number(prior.net_qty || 0);
+    const openingAvg = poolBeforeQty > 0 ? poolBeforeValue / poolBeforeQty : Number(item.opening_rate || 0);
+    const openingValue = openingQty * openingAvg;
+    const inwardQty = Number(period.inward_qty || 0);
+    const inwardValue = Number(period.inward_value || 0);
+    const outwardQty = Number(period.outward_qty || 0);
+    const poolQty = openingQty + inwardQty;
+    const poolValue = openingValue + inwardValue;
+    const avgCost = poolQty > 0 ? poolValue / poolQty : openingAvg;
+    const cogs = outwardQty * avgCost;
+    const closingQty = poolQty - outwardQty;
+    const closingValue = poolValue - cogs;
+    const avgInventory = (openingValue + closingValue) / 2;
+    const turnover = avgInventory > 0 && cogs > 0 ? cogs / avgInventory : null;
+    if (!seedQty && !inwardQty && !outwardQty && !Number(prior.net_qty || 0)) continue;
+    rows.push({
+      id: item.id, name: item.name, sku: item.sku,
+      opening_qty: money(openingQty), opening_value: money(openingValue),
+      inward_qty: money(inwardQty), inward_value: money(inwardValue),
+      outward_qty: money(outwardQty), dispatch_qty: money(period.dispatch_qty),
+      cogs: money(cogs), closing_qty: money(closingQty), closing_value: money(closingValue),
+      avg_inventory: money(avgInventory),
+      turnover_ratio: turnover === null ? null : Math.round(turnover * 100) / 100,
+      turnover_days: turnover === null ? null : Math.round((periodDays / turnover) * 10) / 10,
+    });
+  }
+  const totalCogs = rows.reduce((s, r) => s + r.cogs, 0);
+  const totalAvg = rows.reduce((s, r) => s + r.avg_inventory, 0);
+  const totalDispatch = rows.reduce((s, r) => s + r.dispatch_qty, 0);
+  const ratio = totalAvg > 0 && totalCogs > 0 ? totalCogs / totalAvg : null;
+  return {
+    from, to, period_days: periodDays, valuation: 'weighted-average',
+    summary: {
+      cogs: money(totalCogs), average_inventory: money(totalAvg),
+      turnover_ratio: ratio === null ? null : Math.round(ratio * 100) / 100,
+      turnover_days: ratio === null ? null : Math.round((periodDays / ratio) * 10) / 10,
+      dispatch_qty: money(totalDispatch),
+    },
+    items: rows,
+  };
+}
+
+/**
  * Bill-level ageing. Each ledger movement is treated as a bill (positive) or a
  * settlement (negative) in the party's natural direction. Settlements are
  * applied to the oldest open bills first; anything left over is an advance.
@@ -739,12 +818,13 @@ function registerEnhancements(app, ctx) {
     const warehouseActivity = db.prepare(`SELECT g.id, g.name,
         COALESCE(SUM(CASE WHEN sm.is_inward = 1 THEN sm.qty ELSE 0 END),0) AS inward_qty,
         COALESCE(SUM(CASE WHEN sm.is_inward = 0 THEN sm.qty ELSE 0 END),0) AS outward_qty,
+        COALESCE(SUM(CASE WHEN sm.is_inward = 0 AND sj.reference LIKE 'SO-%' THEN sm.qty ELSE 0 END),0) AS dispatch_qty,
         COUNT(sm.id) AS movement_count
       FROM godowns g LEFT JOIN stock_journal sj ON sj.company_id = g.company_id AND sj.is_cancelled = 0
         AND sj.date BETWEEN ? AND ?
       LEFT JOIN stock_movements sm ON sm.stock_journal_id = sj.id AND sm.godown_id = g.id
       WHERE g.company_id = ? GROUP BY g.id ORDER BY movement_count DESC, g.name`).all([from, to, req.companyId])
-      .map(x => ({ ...x, inward_qty: Number(x.inward_qty || 0), outward_qty: Number(x.outward_qty || 0) }));
+      .map(x => ({ ...x, inward_qty: Number(x.inward_qty || 0), outward_qty: Number(x.outward_qty || 0), dispatch_qty: Number(x.dispatch_qty || 0) }));
     const orderPipeline = db.prepare(`SELECT status, COUNT(*) AS order_count, COALESCE(SUM(total),0) AS order_total
       FROM wholesale_orders WHERE company_id = ? AND order_date BETWEEN ? AND ?
       GROUP BY status ORDER BY status`).all([req.companyId, from, to]).map(x => ({ ...x, order_total: money(x.order_total) }));
@@ -752,9 +832,11 @@ function registerEnhancements(app, ctx) {
       reorder_items: inventory.filter(x => x.reorder_level > 0 && x.available <= x.reorder_level)
         .map(x => ({ ...x, suggested_reorder_quantity: Math.max(0, Number(x.reorder_level) - x.available) })),
       slow_moving: slowMoving, warehouse_activity: warehouseActivity, order_pipeline: orderPipeline,
+      stock_turnover: computeStockTurnover(db, req.companyId, from, to),
       data_notes: ['Sales are summed from Sales and Credit Note vouchers.',
         'Order dispatch quantity includes stock journals linked to SO- order numbers.',
-        'Warehouse activity counts recorded godown movements only; unassigned order dispatches are not attributed to a warehouse.'] });
+        'Warehouse activity counts recorded godown movements; order dispatches are attributed only when a godown is chosen at dispatch.',
+        'Stock turnover uses weighted-average cost from opening stock and inward movements; it is not FIFO and inter-godown transfers count as movements.'] });
   });
 
   // ==================== DAY-END SUMMARY ====================
@@ -785,4 +867,4 @@ function registerEnhancements(app, ctx) {
   });
 }
 
-module.exports = { registerEnhancements, computeAgeing, AGE_BUCKETS };
+module.exports = { registerEnhancements, computeAgeing, computeStockTurnover, AGE_BUCKETS };

@@ -49,7 +49,7 @@ test('wholesale order reserves stock and posts linked dispatch, invoice, payment
     CREATE TABLE voucher_types (id INTEGER PRIMARY KEY, company_id INTEGER, name TEXT, prefix TEXT, next_number INTEGER, is_active INTEGER DEFAULT 1);
     CREATE TABLE vouchers (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER, voucher_type_id INTEGER, voucher_number TEXT, date TEXT, reference TEXT, narration TEXT, is_cancelled INTEGER DEFAULT 0, created_at TEXT);
     CREATE TABLE voucher_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, voucher_id INTEGER, ledger_id INTEGER, particulars TEXT, debit_amount REAL, credit_amount REAL, cost_center_id INTEGER);
-    CREATE TABLE stock_items (id INTEGER PRIMARY KEY, company_id INTEGER, name TEXT, opening_quantity REAL, gst_rate REAL, reorder_level REAL DEFAULT 0,
+    CREATE TABLE stock_items (id INTEGER PRIMARY KEY, company_id INTEGER, name TEXT, opening_quantity REAL, opening_rate REAL, opening_value REAL, gst_rate REAL, reorder_level REAL DEFAULT 0,
       sku TEXT, barcode TEXT, material TEXT, color TEXT, design TEXT);
     CREATE TABLE godowns (id INTEGER PRIMARY KEY, company_id INTEGER, name TEXT);
     CREATE TABLE stock_journal (id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER, journal_number TEXT, date TEXT, reference TEXT, narration TEXT, is_cancelled INTEGER DEFAULT 0);
@@ -68,7 +68,7 @@ test('wholesale order reserves stock and posts linked dispatch, invoice, payment
     UPDATE ledgers SET credit_limit=50 WHERE id=5;
     UPDATE ledgers SET credit_period_days=30 WHERE id=1;
     INSERT INTO voucher_types (id,company_id,name,prefix,next_number) VALUES (1,1,'Sales','SAL',1),(2,1,'Receipt','RCPT',1),(3,1,'Credit Note','CN',1);
-    INSERT INTO stock_items VALUES (1,1,'Cotton fabric',10,18,0,NULL,NULL,'Cotton','Blue','Plain');
+    INSERT INTO stock_items (id,company_id,name,opening_quantity,opening_rate,opening_value,gst_rate) VALUES (1,1,'Cotton fabric',10,10,100,18);
     INSERT INTO godowns VALUES (1,1,'Main Warehouse');`);
 
   const app = express();
@@ -121,14 +121,21 @@ test('wholesale order reserves stock and posts linked dispatch, invoice, payment
 
   await call('POST', `/api/orders/${first.id}/pick`, {});
   await call('POST', `/api/orders/${first.id}/pack`, {});
-  let dispatched = await call('POST', `/api/orders/${first.id}/dispatch`, { lines: [{ order_line_id: first.lines[0].id, qty: 4 }] });
+  const badGodown = await call('POST', `/api/orders/${first.id}/dispatch`, { lines: [{ order_line_id: first.lines[0].id, qty: 4 }], godown_id: 999 });
+  assert.equal(badGodown.status, 400, 'a godown from another company cannot be attributed');
+  let dispatched = await call('POST', `/api/orders/${first.id}/dispatch`, { date: '2026-12-05', lines: [{ order_line_id: first.lines[0].id, qty: 4 }], godown_id: 1 });
   assert.equal(dispatched.status, 201, JSON.stringify(dispatched.data));
   assert.equal(dispatched.data.order.status, 'partially_fulfilled');
+  assert.equal(dispatched.data.godown_name, 'Main Warehouse');
   await call('POST', `/api/orders/${first.id}/reserve`, {});
   await call('POST', `/api/orders/${first.id}/pick`, {});
   await call('POST', `/api/orders/${first.id}/pack`, {});
-  dispatched = await call('POST', `/api/orders/${first.id}/dispatch`, {});
+  dispatched = await call('POST', `/api/orders/${first.id}/dispatch`, { date: '2026-12-05', godown_id: 1 });
   assert.equal(dispatched.data.order.status, 'dispatched');
+  const attributed = sqlDb.exec(`SELECT COUNT(*) FROM stock_movements sm
+    JOIN stock_journal sj ON sj.id = sm.stock_journal_id
+    WHERE sm.is_inward = 0 AND sm.godown_id = 1 AND sj.reference LIKE 'SO-%'`)[0].values[0][0];
+  assert.equal(attributed, 2, 'both dispatch movements carry the chosen godown');
 
   const invoice = await call('POST', `/api/orders/${first.id}/invoice`, {});
   assert.equal(invoice.status, 201, JSON.stringify(invoice.data));
@@ -160,6 +167,12 @@ test('wholesale order reserves stock and posts linked dispatch, invoice, payment
   assert.equal(intelligence.data.sales_trend[0].net_sales, 60);
   assert.equal(intelligence.data.top_customers[0].net_sales, 60, 'customer sales exclude tax and credit note returns');
   assert.equal(intelligence.data.warehouse_activity.length, 1);
+  assert.equal(intelligence.data.warehouse_activity[0].dispatch_qty, 8, 'order dispatch is attributed to the chosen godown');
+  assert.equal(intelligence.data.stock_turnover.valuation, 'weighted-average');
+  assert.deepEqual(intelligence.data.stock_turnover.summary,
+    { cogs: 80, average_inventory: 70, turnover_ratio: 1.14, turnover_days: 0.9, dispatch_qty: 8 });
+  assert.equal(intelligence.data.stock_turnover.items[0].closing_qty, 4);
+  assert.equal(intelligence.data.stock_turnover.items[0].closing_value, 40);
   const onHand = 10 + sqlDb.exec(`SELECT SUM(CASE WHEN sm.is_inward = 1 THEN sm.qty ELSE -sm.qty END)
     FROM stock_movements sm JOIN stock_journal sj ON sj.id=sm.stock_journal_id WHERE sj.company_id=1 AND sj.is_cancelled=0`)[0].values[0][0];
   assert.equal(onHand, 4);

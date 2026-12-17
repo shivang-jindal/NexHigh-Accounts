@@ -298,6 +298,14 @@ module.exports = function registerModules(app, ctx) {
     if (!validOrderDate(date)) return res.status(400).json({ error: 'Dispatch date must be a valid YYYY-MM-DD date' });
     if (db.prepare('SELECT id FROM period_locks WHERE company_id = ? AND date(?) BETWEEN date(from_date) AND date(to_date)').get([req.companyId, date]))
       return res.status(409).json({ error: 'This period is locked' });
+    const godownId = req.body?.godown_id === undefined || req.body?.godown_id === null || req.body?.godown_id === ''
+      ? null : Number(req.body.godown_id);
+    let godown = null;
+    if (godownId !== null) {
+      godown = Number.isInteger(godownId)
+        ? db.prepare('SELECT id, name FROM godowns WHERE id = ? AND company_id = ?').get([godownId, req.companyId]) : null;
+      if (!godown) return res.status(400).json({ error: 'Godown not found in this company' });
+    }
     const lines = orderLines(order.id);
     const requestedLines = Array.isArray(req.body?.lines) ? req.body.lines : [];
     const requested = new Map(requestedLines.map(x => [Number(x.order_line_id), Number(x.qty)]));
@@ -331,8 +339,8 @@ module.exports = function registerModules(app, ctx) {
         }
         if (remaining > 0.000001) throw new Error(`Reservation is incomplete for ${line.stock_item_name}`);
         db.prepare(`INSERT INTO stock_movements
-          (stock_journal_id, stock_item_id, is_inward, qty, rate, amount) VALUES (?,?,0,?,?,?)`)
-          .run([j.lastInsertRowid, line.stock_item_id, qty, line.unit_rate, money(qty * line.unit_rate)]);
+          (stock_journal_id, stock_item_id, godown_id, is_inward, qty, rate, amount) VALUES (?,?,?,?,?,?,?)`)
+          .run([j.lastInsertRowid, line.stock_item_id, godownId, 0, qty, line.unit_rate, money(qty * line.unit_rate)]);
         db.prepare('UPDATE wholesale_order_lines SET qty_reserved = qty_reserved - ?, qty_dispatched = qty_dispatched + ? WHERE id = ?')
           .run([qty, qty, line.id]);
         sent += qty;
@@ -341,8 +349,8 @@ module.exports = function registerModules(app, ctx) {
       const refreshed = orderLines(order.id);
       const complete = refreshed.every(x => x.qty_dispatched + 0.000001 >= x.qty);
       const status = complete ? 'dispatched' : 'partially_fulfilled';
-      orderEvent(order, 'dispatched', status, `Stock journal ${journalNo}; dispatched ${money(sent)} total units`, req.user);
-      return { journal_number: journalNo, status, dispatched_qty: money(sent) };
+      orderEvent(order, 'dispatched', status, `Stock journal ${journalNo}; dispatched ${money(sent)} total units${godown ? ` from ${godown.name}` : ''}`, req.user);
+      return { journal_number: journalNo, status, dispatched_qty: money(sent), godown_id: godownId, godown_name: godown ? godown.name : null };
     });
     try { res.status(201).json({ ...dispatch(), order: orderResult(orderById(order.id, req.companyId)) }); }
     catch (e) { res.status(409).json({ error: e.message }); }

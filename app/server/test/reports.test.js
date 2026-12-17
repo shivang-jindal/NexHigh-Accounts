@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const initSqlJs = require('sql.js');
-const { registerEnhancements } = require('../enhance');
+const { registerEnhancements, computeStockTurnover } = require('../enhance');
 
 function createDb(sqlDb) {
   return {
@@ -123,6 +123,49 @@ test('ageing ages open bills, applies payments oldest-first, and includes credit
 
   const invalid = await fetch(`${base}/api/reports/ageing?company_id=1&as_of=not-a-date`);
   assert.equal(invalid.status, 400);
+});
+
+test('stock turnover values prior movements at weighted average and separates dispatch', async t => {
+  const SQL = await initSqlJs();
+  const sqlDb = new SQL.Database();
+  sqlDb.exec(`
+    CREATE TABLE stock_items (id INTEGER PRIMARY KEY, company_id INTEGER, name TEXT, sku TEXT,
+      opening_quantity REAL, opening_rate REAL, opening_value REAL);
+    CREATE TABLE stock_journal (id INTEGER PRIMARY KEY, company_id INTEGER, date TEXT, reference TEXT, is_cancelled INTEGER DEFAULT 0);
+    CREATE TABLE stock_movements (id INTEGER PRIMARY KEY, stock_journal_id INTEGER, stock_item_id INTEGER,
+      is_inward INTEGER, qty REAL, amount REAL);
+    INSERT INTO stock_items VALUES (1,1,'Cotton','C-1',10,5,50),(2,2,'Other company item','X',99,9,891);
+    INSERT INTO stock_journal VALUES
+      (1,1,'2026-11-01','PUR-1',0),
+      (2,1,'2026-11-10','SAL-1',0),
+      (3,1,'2026-11-20','CANCELLED',1),
+      (4,1,'2026-12-03','SO-001',0),
+      (5,1,'2026-12-05','TRF-1',0),
+      (6,1,'2026-12-07','PUR-2',0);
+    INSERT INTO stock_movements VALUES
+      (1,1,1,1,10,70),
+      (2,2,1,0,5,35),
+      (3,3,1,1,100,100),
+      (4,4,1,0,6,39),
+      (5,5,1,0,4,26),
+      (6,6,1,1,5,40);
+  `);
+  const db = createDb(sqlDb);
+  const report = computeStockTurnover(db, 1, '2026-12-01', '2026-12-10');
+  assert.equal(report.period_days, 10);
+  const row = report.items[0];
+  assert.equal(row.opening_qty, 15, 'opening includes net movements before the period');
+  assert.equal(row.opening_value, 90, 'prior pool is valued at weighted-average cost (120 / 20 x 15)');
+  assert.equal(row.inward_qty, 5);
+  assert.equal(row.outward_qty, 10);
+  assert.equal(row.dispatch_qty, 6, 'only SO- linked outward movements count as dispatch');
+  assert.equal(row.cogs, 65);
+  assert.equal(row.closing_qty, 10);
+  assert.equal(row.closing_value, 65);
+  assert.equal(row.turnover_ratio, 0.84);
+  assert.equal(row.turnover_days, 11.9);
+  assert.deepEqual(report.summary, { cogs: 65, average_inventory: 77.5, turnover_ratio: 0.84, turnover_days: 11.9, dispatch_qty: 6 });
+  assert.equal(report.items.length, 1, 'other companies are excluded');
 });
 
 test('bank reconciliation matches the bank ledger leg, not the balanced voucher total', async t => {
