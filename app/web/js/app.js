@@ -172,6 +172,7 @@ const PAGE_META = {
   'voucher-list': { t: 'Voucher Register', s: 'All recorded transactions', m: 'vouchers' },
   'sales-orders': { t: 'Wholesale Orders', s: 'Quotes, reservations, fulfilment, invoices and returns', m: 'vouchers' },
   'stock-items': { t: 'Stock Items', s: 'Your inventory catalogue', m: 'inventory' },
+  'stock-batches': { t: 'Batches', s: 'Batch-wise inventory by godown, rate and expiry', m: 'inventory' },
   'stock-units': { t: 'Units of Measure', s: 'Units used by your inventory', m: 'inventory' },
   'stock-godowns': { t: 'Godowns', s: 'Storage locations', m: 'inventory' },
   'stock-groups': { t: 'Stock Groups', s: 'Inventory classification', m: 'inventory' },
@@ -972,6 +973,7 @@ const app = {
       'voucher-list': () => this.pageVoucherList(),
       'sales-orders': () => this.pageWholesaleOrders(),
       'stock-items': () => this.pageStockItems(),
+      'stock-batches': () => this.pageStockBatches(),
       'stock-units': () => this.pageUnits(),
       'stock-godowns': () => this.pageGodowns(),
       'stock-groups': () => this.pageStockGroups(),
@@ -1135,6 +1137,7 @@ const app = {
           <div class="card-header"><div class="card-title">Inventory</div></div>
           <div class="card-body" style="display:flex;flex-direction:column;gap:6px">
             <button class="btn btn-ghost btn-block" style="text-align:left" onclick="app.goto('stock-items')"><svg class="icon" aria-hidden="true"><use href="#i-book"></use></svg> Stock Items</button>
+            <button class="btn btn-ghost btn-block" style="text-align:left" onclick="app.goto('stock-batches')"><svg class="icon" aria-hidden="true"><use href="#i-box"></use></svg> Batches</button>
             <button class="btn btn-ghost btn-block" style="text-align:left" onclick="app.goto('stock-units')"><svg class="icon" aria-hidden="true"><use href="#i-paperclip"></use></svg> Units</button>
             <button class="btn btn-ghost btn-block" style="text-align:left" onclick="app.goto('stock-godowns')"><svg class="icon" aria-hidden="true"><use href="#i-chart"></use></svg> Godowns</button>
           </div>
@@ -3283,6 +3286,7 @@ const app = {
 
   async viewWholesaleOrder(id) {
     const o = await api('GET', `/orders/${id}`);
+    const godowns = o.status === 'packed' ? await api('GET', `/companies/${state.companyId}/godowns`).catch(() => []) : [];
     const actions = [];
     const action = (name, label) => actions.push(`<button class="btn btn-primary btn-sm" onclick="app.runWholesaleOrderAction(${o.id},'${name}')">${label}</button>`);
     if (o.status === 'draft') { action('quote', 'Issue quotation'); action('cancel', 'Cancel order'); }
@@ -3299,6 +3303,10 @@ const app = {
     $('#pageActions').innerHTML = `<button class="btn btn-ghost" onclick="app.goto('sales-orders')">Back to orders</button> ${actions.join(' ')}`;
     $('#pageBody').innerHTML = `<div class="card"><div class="card-header"><div><div class="card-title">${esc(o.order_number)} · ${esc(o.customer_name || '')}</div><div class="muted">${esc(fmtDate(o.order_date))}${o.expected_date ? ` · Expected ${esc(fmtDate(o.expected_date))}` : ''} · ${esc(o.reference || '')}</div></div><span class="badge badge-warn">${esc(o.status.replace(/_/g,' '))}</span></div>
       <div class="card-body"><div class="kpi-strip"><div class="kpi"><div class="kpi-label">Subtotal</div><div class="kpi-value">${money(o.subtotal)}</div></div><div class="kpi"><div class="kpi-label">Tax</div><div class="kpi-value">${money(o.tax_total)}</div></div><div class="kpi"><div class="kpi-label">Total</div><div class="kpi-value">${money(o.total)}</div></div><div class="kpi"><div class="kpi-label">Due</div><div class="kpi-value">${money(o.amount_due)}</div></div></div>
+      ${o.status === 'packed' ? `<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title">Dispatch details</div><span class="muted">Optional warehouse attribution is written to the stock movement</span></div><div class="card-body"><div class="form-grid">
+        <div class="form-group"><label class="form-label">Godown</label><select class="form-control" id="dispatch-godown"><option value="">-- Unattributed --</option>${godowns.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label">Dispatch date</label><input type="date" class="form-control" id="dispatch-date" value="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}"></div>
+      </div></div></div>` : ''}
       <h3>Items</h3><div class="table-wrap"><table class="data"><thead><tr><th>Item</th><th>Description</th><th class="num">Ordered</th><th class="num">Dispatched</th><th class="num">Returned</th><th class="num">Rate</th><th class="num">Total</th></tr></thead><tbody>${lines}</tbody></table></div>
       <h3 style="margin-top:22px">Activity</h3><div class="table-wrap"><table class="data"><thead><tr><th>When</th><th>Action</th><th>Status</th><th>Details</th><th>By</th></tr></thead><tbody>${events}</tbody></table></div>
       ${o.invoice_voucher_id ? `<p class="muted">Invoice voucher ID: ${o.invoice_voucher_id}</p>` : ''}</div></div>`;
@@ -3324,7 +3332,10 @@ const app = {
       }
       if (action === 'dispatch') {
         const order = await api('GET', `/orders/${id}`);
-        body = { lines: order.lines.filter(x => x.qty_reserved > 0).map(x => ({ order_line_id: x.id, qty: x.qty_reserved })) };
+        body = { lines: order.lines.filter(x => x.qty_reserved > 0).map(x => ({ order_line_id: x.id, qty: x.qty_reserved })),
+          godown_id: $('#dispatch-godown')?.value || null };
+        const dispatchDate = $('#dispatch-date')?.value;
+        if (dispatchDate) body.date = dispatchDate;
       }
       const result = await api('POST', path, body);
       if (action === 'invoice') toast(`Invoice ${result.voucher_number} posted`, 'success');
@@ -3348,18 +3359,20 @@ const app = {
         </div>
         <div class="card-body">
           <div class="table-wrap"><table class="data">
-            <thead><tr><th style="width:40px">#</th><th>Item Name</th><th>Stock Group</th><th>Unit</th><th class="num">Opening Qty</th><th class="num">Opening Rate</th><th style="width:210px">Actions</th></tr></thead>
+            <thead><tr><th style="width:40px">#</th><th>Item Name</th><th>Stock Group</th><th>Unit</th><th>SKU</th><th>Batch-wise</th><th class="num">Opening Qty</th><th class="num">Opening Rate</th><th style="width:210px">Actions</th></tr></thead>
             <tbody>
               ${state.stockItems.map((s, i) => `
                 <tr>
                   <td>${i + 1}</td>
-                  <td>${esc(s.name)}</td>
+                  <td>${esc(s.name)}${s.material || s.color ? `<div class="muted" style="font-size:10.5px">${esc([s.material, s.color, s.design].filter(Boolean).join(' · '))}</div>` : ''}</td>
                   <td>${esc(s.stock_group_name) || '—'}</td>
                   <td>${esc(s.unit_symbol) || esc(s.unit_name) || '—'}</td>
+                  <td>${esc(s.sku) || '—'}</td>
+                  <td>${s.is_batch_wise ? 'Yes' : 'No'}</td>
                   <td class="num">${money(s.opening_quantity)}</td>
                   <td class="num">${money(s.opening_rate)}</td>
-                  <td><div class="row-actions"><button class="btn btn-ghost btn-sm" onclick="app.stockItemForm(${s.id})">Edit</button></div></td>
-                </tr>`).join('') || '<tr><td colspan="7" class="empty">No stock items.</td></tr>'}
+                  <td><div class="row-actions"><button class="btn btn-ghost btn-sm" onclick="app.openBatchesFor(${s.id})">Batches</button><button class="btn btn-ghost btn-sm" onclick="app.stockItemForm(${s.id})">Edit</button></div></td>
+                </tr>`).join('') || '<tr><td colspan="9" class="empty">No stock items.</td></tr>'}
             </tbody>
           </table></div>
         </div>
@@ -3367,40 +3380,61 @@ const app = {
     $('#pageBody').innerHTML = html;
   },
 
+  openBatchesFor(itemId) {
+    state.batchFilterItem = itemId;
+    this.goto('stock-batches');
+  },
+
   async stockItemForm(sId = null) {
     const s = sId ? state.stockItems.find(x => x.id === sId) || null : null;
     const isEdit = !!s;
+    if (!state.units?.length) state.units = await api('GET', `/companies/${state.companyId}/units`);
+    if (!state.stockGroups?.length) state.stockGroups = await api('GET', `/companies/${state.companyId}/stock-groups`);
     const units = state.units || [];
     const sgroups = state.stockGroups || [];
+    const val = (key) => s && s[key] !== null && s[key] !== undefined ? s[key] : '';
+    const sel = (list, id) => list.map(x => `<option value="${x.id}" ${Number(id) === Number(x.id) ? 'selected' : ''}>${esc(x.name)}${x.symbol ? ` (${esc(x.symbol)})` : ''}</option>`).join('');
     let html = `
-      <div class="card" style="max-width:640px">
-        <div class="card-header"><div class="card-title">${isEdit ? 'Edit' : 'Create'} Stock Item</div></div>
+      <div class="card" style="max-width:860px">
+        <div class="card-header"><div class="card-title">${isEdit ? 'Edit' : 'Create'} Stock Item</div><span class="muted">Textile fields are optional and stored with the item master</span></div>
         <div class="card-body">
           <form id="siFormEl">
-            <div class="form-group">
-              <label class="form-label">Item Name</label>
-              <input class="form-control" id="si-name" value="${esc(s ? s.name : '')}" required>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Stock Group</label>
-              <select class="form-control" id="si-sgroup">
-                <option value="">-- None --</option>
-                ${sgroups.map(g => `<option value="${g.id}" ${s && s.stock_group_id === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Unit</label>
-              <select class="form-control" id="si-unit" required>
-                ${units.map(u => `<option value="${u.id}" ${s && s.unit_id === u.id ? 'selected' : ''}>${esc(u.name)} (${esc(u.symbol)})</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Opening Quantity</label>
-              <input type="number" class="form-control sm" id="si-qty" value="${s ? s.opening_quantity : ''}" step="0.01">
-            </div>
-            <div class="form-group">
-              <label class="form-label">Opening Rate</label>
-              <input type="number" class="form-control sm" id="si-rate" value="${s ? s.opening_rate : ''}" step="0.01">
+            <div class="form-grid">
+              <div class="form-group full">
+                <label class="form-label">Item Name</label>
+                <input class="form-control" id="si-name" value="${esc(val('name'))}" maxlength="150" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Stock Group</label>
+                <select class="form-control" id="si-sgroup">
+                  <option value="">-- None --</option>
+                  ${sel(sgroups, val('stock_group_id'))}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Unit</label>
+                <select class="form-control" id="si-unit" required>
+                  <option value="">-- Choose unit --</option>
+                  ${sel(units, val('unit_id'))}
+                </select>
+              </div>
+              <div class="form-group"><label class="form-label">SKU</label><input class="form-control" id="si-sku" value="${esc(val('sku'))}" maxlength="100"></div>
+              <div class="form-group"><label class="form-label">Barcode</label><input class="form-control" id="si-barcode" value="${esc(val('barcode'))}" maxlength="100"></div>
+              <div class="form-group"><label class="form-label">Style Code</label><input class="form-control" id="si-style" value="${esc(val('style_code'))}" maxlength="100"></div>
+              <div class="form-group"><label class="form-label">Product Category</label><input class="form-control" id="si-category" value="${esc(val('product_category'))}" maxlength="100"></div>
+              <div class="form-group"><label class="form-label">Material</label><input class="form-control" id="si-material" value="${esc(val('material'))}" maxlength="100"></div>
+              <div class="form-group"><label class="form-label">Colour</label><input class="form-control" id="si-color" value="${esc(val('color'))}" maxlength="80"></div>
+              <div class="form-group"><label class="form-label">Design</label><input class="form-control" id="si-design" value="${esc(val('design'))}" maxlength="120"></div>
+              <div class="form-group"><label class="form-label">HSN Code</label><input class="form-control" id="si-hsn" value="${esc(val('hsn_code'))}" inputmode="numeric" maxlength="8" placeholder="4 to 8 digits"></div>
+              <div class="form-group"><label class="form-label">GST Rate %</label><input type="number" class="form-control" id="si-gst" value="${esc(val('gst_rate'))}" min="0" max="100" step="0.01"></div>
+              <div class="form-group"><label class="form-label">Selling Unit</label><input class="form-control" id="si-selling-unit" value="${esc(val('selling_unit'))}" maxlength="40" placeholder="piece / metre / kg / roll"></div>
+              <div class="form-group"><label class="form-label">Unit Factor</label><input type="number" class="form-control" id="si-factor" value="${s && val('unit_factor') !== '' ? val('unit_factor') : 1}" min="0.0001" step="0.0001"><span class="hint">Selling units per base unit</span></div>
+              <div class="form-group"><label class="form-label">Warehouse</label><input class="form-control" id="si-warehouse" value="${esc(val('warehouse'))}" maxlength="120"></div>
+              <div class="form-group"><label class="form-label">Rack</label><input class="form-control" id="si-rack" value="${esc(val('rack'))}" maxlength="80"></div>
+              <div class="form-group"><label class="form-label">Reorder Level</label><input type="number" class="form-control" id="si-reorder" value="${esc(val('reorder_level'))}" min="0" step="0.01"></div>
+              <div class="form-group"><label class="form-label">Opening Quantity</label><input type="number" class="form-control" id="si-qty" value="${esc(val('opening_quantity'))}" step="0.01"></div>
+              <div class="form-group"><label class="form-label">Opening Rate</label><input type="number" class="form-control" id="si-rate" value="${esc(val('opening_rate'))}" step="0.01"></div>
+              <div class="form-group"><label class="form-label">Batch-wise Inventory</label><label class="hint" style="display:flex;align-items:center;gap:8px;min-height:32px"><input type="checkbox" id="si-batchwise" ${s && s.is_batch_wise ? 'checked' : ''}> Track this item in batches</label></div>
             </div>
             <div class="form-actions">
               <button type="button" class="btn btn-ghost" onclick="app.goto('stock-items')">Cancel</button>
@@ -3412,13 +3446,25 @@ const app = {
     $('#pageBody').innerHTML = html;
     $('#siFormEl').addEventListener('submit', async (e) => {
       e.preventDefault();
+      const text = (id) => $(id).value.trim();
+      const num = (id) => $(id).value === '' ? undefined : Number($(id).value);
+      const hsn = text('#si-hsn');
+      if (hsn && !/^\d{4,8}$/.test(hsn)) return toast('HSN code must be 4 to 8 digits', 'error');
+      const gst = num('#si-gst'), factor = num('#si-factor'), reorder = num('#si-reorder');
+      if (gst !== undefined && !(gst >= 0 && gst <= 100)) return toast('GST rate must be between 0 and 100', 'error');
+      if (factor !== undefined && !(factor > 0)) return toast('Unit factor must be greater than zero', 'error');
+      if (reorder !== undefined && reorder < 0) return toast('Reorder level cannot be negative', 'error');
       const body = {
         company_id: state.companyId,
         stock_group_id: $('#si-sgroup').value || null,
-        unit_id: $('#si-unit').value,
-        name: $('#si-name').value.trim(),
-        opening_quantity: $('#si-qty').value || 0,
-        opening_rate: $('#si-rate').value || 0,
+        unit_id: $('#si-unit').value || null,
+        name: text('#si-name'),
+        sku: text('#si-sku'), barcode: text('#si-barcode'), style_code: text('#si-style'),
+        product_category: text('#si-category'), material: text('#si-material'), color: text('#si-color'),
+        design: text('#si-design'), hsn_code: hsn, gst_rate: gst === undefined ? 0 : gst, selling_unit: text('#si-selling-unit'),
+        unit_factor: factor === undefined ? 1 : factor, warehouse: text('#si-warehouse'), rack: text('#si-rack'),
+        reorder_level: reorder, opening_quantity: num('#si-qty'), opening_rate: num('#si-rate'),
+        is_batch_wise: $('#si-batchwise').checked ? 1 : 0,
       };
       if (!body.name || !body.unit_id) return toast('Name and unit required', 'error');
       try {
@@ -3428,6 +3474,109 @@ const app = {
         this.goto('stock-items');
       } catch (err) { toast(err.message, 'error'); }
     });
+  },
+
+  // ========================================================================
+  // BATCHES
+  // ========================================================================
+  async pageStockBatches(itemId = null) {
+    const [batches, items, godowns] = await Promise.all([
+      api('GET', `/companies/${state.companyId}/batches`),
+      api('GET', `/companies/${state.companyId}/stock-items`),
+      api('GET', `/companies/${state.companyId}/godowns`),
+    ]);
+    state.batches = batches; state.stockItems = items; state.godowns = godowns;
+    const filter = itemId || state.batchFilterItem || '';
+    state.batchFilterItem = null;
+    const visible = filter ? batches.filter(b => Number(b.stock_item_id) === Number(filter)) : batches;
+    const totalQty = visible.reduce((sum, b) => sum + (Number(b.qty) || 0), 0);
+    const totalValue = visible.reduce((sum, b) => sum + (Number(b.value) || 0), 0);
+    const filterOptions = items.map(i => `<option value="${i.id}" ${Number(filter) === Number(i.id) ? 'selected' : ''}>${esc(i.name)}</option>`).join('');
+    const rows = visible.map(b => `<tr>
+        <td>${esc(b.stock_item_name) || '—'}</td>
+        <td>${esc(b.batch_no) || '—'}${b.color || b.design ? `<div class="muted" style="font-size:10.5px">${esc([b.color, b.design].filter(Boolean).join(' · '))}</div>` : ''}</td>
+        <td>${esc(b.lot_no) || '—'}</td>
+        <td>${esc(b.godown_name) || 'Unassigned'}</td>
+        <td class="num">${money(b.qty)}</td>
+        <td class="num">${money(b.rate)}</td>
+        <td class="num">${money(b.value)}</td>
+        <td>${b.mfg_date ? esc(fmtDate(b.mfg_date)) : '—'}</td>
+        <td>${b.expiry_date ? esc(fmtDate(b.expiry_date)) : '—'}</td>
+        <td><div class="row-actions"><button class="btn btn-ghost btn-sm" onclick="app.batchForm(${b.id})">Edit</button><button class="btn btn-ghost btn-sm" onclick="app.deleteBatch(${b.id})">Delete</button></div></td>
+      </tr>`).join('') || '<tr><td colspan="10" class="empty">No batches recorded.</td></tr>';
+    $('#pageActions').innerHTML = `<button class="btn btn-primary" onclick="app.batchForm()">+ New batch</button>`;
+    $('#pageBody').innerHTML = `
+      <div class="card">
+        <div class="card-header"><div class="card-title">Batch-wise Inventory</div><span class="muted">${visible.length} batch${visible.length === 1 ? '' : 'es'} · ${money(totalQty)} qty · ${money(totalValue)} value</span></div>
+        <div class="card-body">
+          <div class="form-grid" style="margin-bottom:12px">
+            <div class="form-group"><label class="form-label">Filter by item</label><select class="form-control" id="batch-item-filter"><option value="">All items</option>${filterOptions}</select></div>
+          </div>
+          <div class="table-wrap"><table class="data">
+            <thead><tr><th>Item</th><th>Batch</th><th>Lot</th><th>Godown</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Value</th><th>Mfg</th><th>Expiry</th><th style="width:150px">Actions</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+          <p class="hint" style="margin-top:10px">Batches record godown, quantity, rate and optional manufacturing/expiry dates. Stock valuation in reports still comes from stock journal movements.</p>
+        </div>
+      </div>`;
+    $('#batch-item-filter').addEventListener('change', e => this.pageStockBatches(Number(e.target.value) || null));
+  },
+
+  async batchForm(batchId = null) {
+    const b = batchId ? (state.batches || []).find(x => x.id === batchId) || null : null;
+    if (!state.stockItems?.length) state.stockItems = await api('GET', `/companies/${state.companyId}/stock-items`);
+    if (!state.godowns?.length) state.godowns = await api('GET', `/companies/${state.companyId}/godowns`);
+    const val = (key) => b && b[key] !== null && b[key] !== undefined ? b[key] : '';
+    const itemOptions = state.stockItems.map(i => `<option value="${i.id}" ${Number(val('stock_item_id')) === Number(i.id) ? 'selected' : ''}>${esc(i.name)}${i.sku ? ` · ${esc(i.sku)}` : ''}</option>`).join('');
+    const godownOptions = state.godowns.map(g => `<option value="${g.id}" ${Number(val('godown_id')) === Number(g.id) ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
+    $('#pageBody').innerHTML = `
+      <div class="card" style="max-width:760px">
+        <div class="card-header"><div class="card-title">${b ? 'Edit' : 'New'} Batch</div></div>
+        <div class="card-body"><form id="batchFormEl"><div class="form-grid">
+          <div class="form-group full"><label class="form-label">Stock Item</label><select class="form-control" id="ba-item" required><option value="">-- Choose item --</option>${itemOptions}</select></div>
+          <div class="form-group"><label class="form-label">Batch Number</label><input class="form-control" id="ba-no" value="${esc(val('batch_no'))}" maxlength="100" required></div>
+          <div class="form-group"><label class="form-label">Lot Number</label><input class="form-control" id="ba-lot" value="${esc(val('lot_no'))}" maxlength="100"></div>
+          <div class="form-group"><label class="form-label">Godown</label><select class="form-control" id="ba-godown"><option value="">-- Unassigned --</option>${godownOptions}</select></div>
+          <div class="form-group"><label class="form-label">Quantity</label><input type="number" class="form-control" id="ba-qty" value="${esc(val('qty'))}" min="0" step="0.01"></div>
+          <div class="form-group"><label class="form-label">Rate</label><input type="number" class="form-control" id="ba-rate" value="${esc(val('rate'))}" min="0" step="0.01"></div>
+          <div class="form-group"><label class="form-label">Manufacturing Date</label><input type="date" class="form-control" id="ba-mfg" value="${esc(val('mfg_date'))}"></div>
+          <div class="form-group"><label class="form-label">Expiry Date</label><input type="date" class="form-control" id="ba-expiry" value="${esc(val('expiry_date'))}"></div>
+          <div class="form-group"><label class="form-label">Colour</label><input class="form-control" id="ba-color" value="${esc(val('color'))}" maxlength="80"></div>
+          <div class="form-group"><label class="form-label">Design</label><input class="form-control" id="ba-design" value="${esc(val('design'))}" maxlength="120"></div>
+        </div>
+        <div class="form-actions"><button type="button" class="btn btn-ghost" onclick="app.goto('stock-batches')">Cancel</button><button type="submit" class="btn btn-primary">${b ? 'Save' : 'Create'}</button></div>
+        </form></div>
+      </div>`;
+    $('#batchFormEl').addEventListener('submit', async e => {
+      e.preventDefault();
+      const body = {
+        stock_item_id: $('#ba-item').value,
+        batch_no: $('#ba-no').value.trim(),
+        lot_no: $('#ba-lot').value.trim(),
+        godown_id: $('#ba-godown').value || null,
+        qty: $('#ba-qty').value === '' ? 0 : Number($('#ba-qty').value),
+        rate: $('#ba-rate').value === '' ? 0 : Number($('#ba-rate').value),
+        mfg_date: $('#ba-mfg').value || null,
+        expiry_date: $('#ba-expiry').value || null,
+        color: $('#ba-color').value.trim(),
+        design: $('#ba-design').value.trim(),
+      };
+      if (!body.stock_item_id || !body.batch_no) return toast('Stock item and batch number required', 'error');
+      if (!(body.qty >= 0) || !(body.rate >= 0)) return toast('Quantity and rate cannot be negative', 'error');
+      if (body.mfg_date && body.expiry_date && body.expiry_date < body.mfg_date) return toast('Expiry date cannot be before the manufacturing date', 'error');
+      try {
+        if (b) await api('PUT', `/batches/${b.id}`, body);
+        else await api('POST', '/batches', body);
+        toast(`${b ? 'Updated' : 'Created'} batch`, 'success');
+        this.goto('stock-batches');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  },
+
+  async deleteBatch(id) {
+    if (!confirm('Delete this batch record?')) return;
+    try { await api('DELETE', `/batches/${id}`); toast('Batch deleted', 'success'); this.goto('stock-batches'); }
+    catch (err) { toast(err.message, 'error'); }
   },
 
   async pageUnits() {
@@ -5145,8 +5294,11 @@ const app = {
     const customers = d.top_customers.map((x,i) => `<tr><td>${i+1}</td><td>${esc(x.name)}</td><td>${esc(x.customer_code || '—')}</td><td class="num">${money(x.net_sales)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No customer sales vouchers for this period.</td></tr>';
     const reorder = d.reorder_items.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.sku || '—')}</td><td class="num">${money(x.on_hand)}</td><td class="num">${money(x.reserved)}</td><td class="num">${money(x.available)}</td><td class="num">${money(x.reorder_level)}</td><td class="num">${money(x.suggested_reorder_quantity)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No items are at or below their reorder level.</td></tr>';
     const slow = d.slow_moving.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.sku || '—')}</td><td class="num">${money(x.available)}</td><td class="num">${money(x.order_dispatch_qty)}</td><td>${x.last_order_dispatch ? esc(fmtDate(x.last_order_dispatch)) : 'No recorded order dispatch'}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No unreserved stock without a recent linked order dispatch.</td></tr>';
-    const warehouses = d.warehouse_activity.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${money(x.inward_qty)}</td><td class="num">${money(x.outward_qty)}</td><td class="num">${x.movement_count}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No godowns configured.</td></tr>';
+    const warehouses = d.warehouse_activity.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${money(x.inward_qty)}</td><td class="num">${money(x.outward_qty)}</td><td class="num">${money(x.dispatch_qty)}</td><td class="num">${x.movement_count}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">No godowns configured.</td></tr>';
     const pipeline = d.order_pipeline.map(x => `<tr><td>${esc(x.status.replace(/_/g,' '))}</td><td class="num">${x.order_count}</td><td class="num">${money(x.order_total)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No orders for this period.</td></tr>';
+    const turnover = d.stock_turnover || { summary: {}, items: [] };
+    const ts = turnover.summary || {};
+    const turnoverRows = (turnover.items || []).map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.sku || '—')}</td><td class="num">${money(x.opening_qty)}</td><td class="num">${money(x.opening_value)}</td><td class="num">${money(x.inward_qty)}</td><td class="num">${money(x.outward_qty)}</td><td class="num">${money(x.dispatch_qty)}</td><td class="num">${money(x.closing_qty)}</td><td class="num">${money(x.closing_value)}</td><td class="num">${x.turnover_ratio == null ? '—' : x.turnover_ratio}</td><td class="num">${x.turnover_days == null ? '—' : x.turnover_days}</td></tr>`).join('') || '<tr><td colspan="11" class="empty">No stock history for this period.</td></tr>';
     $('#pageBody').innerHTML = `<div class="card"><div class="card-header"><div class="card-title">Wholesale Reports</div><span class="muted">All figures are derived from vouchers, orders and stock movements</span></div><div class="card-body">
       <form id="wi-range" class="form-grid"><div class="form-group"><label class="form-label">From</label><input class="form-control" type="date" id="wi-from" value="${start}" required></div><div class="form-group"><label class="form-label">To</label><input class="form-control" type="date" id="wi-to" value="${end}" required></div><div class="form-actions"><button class="btn btn-primary" type="submit">Update report</button></div></form>
       <div class="feature-cards" style="margin-top:18px">
@@ -5156,7 +5308,16 @@ const app = {
       <h3>Top customers</h3><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Customer</th><th>Code</th><th class="num">Net sales</th></tr></thead><tbody>${customers}</tbody></table></div>
       <h3>Reorder requirements</h3><div class="table-wrap"><table class="data"><thead><tr><th>Item</th><th>SKU</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Available</th><th class="num">Reorder at</th><th class="num">Suggested qty</th></tr></thead><tbody>${reorder}</tbody></table></div>
       <h3>Slow moving stock</h3><p class="muted">Positive available stock with no linked order dispatch since ${esc(start)}. This is a warning list, not a demand forecast.</p><div class="table-wrap"><table class="data"><thead><tr><th>Item</th><th>SKU</th><th class="num">Available</th><th class="num">Order dispatch qty in range</th><th>Last linked dispatch</th></tr></thead><tbody>${slow}</tbody></table></div>
-      <h3>Warehouse movement activity</h3><p class="muted">Counts only movements assigned to a godown; unassigned order dispatches are omitted.</p><div class="table-wrap"><table class="data"><thead><tr><th>Godown</th><th class="num">Inward qty</th><th class="num">Outward qty</th><th class="num">Movements</th></tr></thead><tbody>${warehouses}</tbody></table></div>
+      <h3>Warehouse movement activity</h3><p class="muted">Counts only movements assigned to a godown. Order dispatches appear here when a godown is chosen at dispatch time.</p><div class="table-wrap"><table class="data"><thead><tr><th>Godown</th><th class="num">Inward qty</th><th class="num">Outward qty</th><th class="num">Order dispatch qty</th><th class="num">Movements</th></tr></thead><tbody>${warehouses}</tbody></table></div>
+      <h3>Stock turnover</h3><p class="muted">Weighted-average valuation over ${turnover.period_days || 0} days. Cost of goods sold uses the average cost of opening stock plus inward movements; dispatch qty counts outward movements linked to wholesale orders.</p>
+      <div class="kpi-strip">
+        <div class="kpi"><div class="kpi-label">COGS</div><div class="kpi-value">${money(ts.cogs)}</div></div>
+        <div class="kpi"><div class="kpi-label">Average inventory</div><div class="kpi-value">${money(ts.average_inventory)}</div></div>
+        <div class="kpi"><div class="kpi-label">Turnover ratio</div><div class="kpi-value">${ts.turnover_ratio == null ? '—' : ts.turnover_ratio}×</div></div>
+        <div class="kpi"><div class="kpi-label">Days to sell</div><div class="kpi-value">${ts.turnover_days == null ? '—' : ts.turnover_days}</div></div>
+        <div class="kpi"><div class="kpi-label">Order dispatch qty</div><div class="kpi-value">${money(ts.dispatch_qty)}</div></div>
+      </div>
+      <div class="table-wrap"><table class="data"><thead><tr><th>Item</th><th>SKU</th><th class="num">Opening qty</th><th class="num">Opening value</th><th class="num">Inward qty</th><th class="num">Outward qty</th><th class="num">Dispatch qty</th><th class="num">Closing qty</th><th class="num">Closing value</th><th class="num">Turnover</th><th class="num">Days</th></tr></thead><tbody>${turnoverRows}</tbody></table></div>
       <ul class="muted">${d.data_notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     </div></div>`;
     $('#wi-range').addEventListener('submit', e => { e.preventDefault(); this.pageWholesaleIntelligence($('#wi-from').value, $('#wi-to').value); });
