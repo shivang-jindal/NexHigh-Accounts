@@ -18,7 +18,8 @@ const https = require('https');
 function parseProjectIds(raw) {
   return [...new Set(String(raw || '').split(',').map(s => s.trim()).filter(Boolean))];
 }
-const PROJECT_IDS = Object.freeze(parseProjectIds(process.env.FIREBASE_PROJECT_ID || 'nexhigh-linux'));
+const configuredProjectIds = parseProjectIds(process.env.FIREBASE_PROJECT_ID);
+const PROJECT_IDS = Object.freeze(configuredProjectIds.length ? configuredProjectIds : ['nexhigh-linux']);
 const PROJECT_ID = PROJECT_IDS[0];
 const CERTS_URL = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 
