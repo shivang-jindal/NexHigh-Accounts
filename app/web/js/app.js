@@ -3479,19 +3479,29 @@ const app = {
   // ========================================================================
   // BATCHES
   // ========================================================================
-  async pageStockBatches(itemId = null) {
+  async pageStockBatches(itemId = undefined) {
     const [batches, items, godowns] = await Promise.all([
       api('GET', `/companies/${state.companyId}/batches`),
       api('GET', `/companies/${state.companyId}/stock-items`),
       api('GET', `/companies/${state.companyId}/godowns`),
     ]);
     state.batches = batches; state.stockItems = items; state.godowns = godowns;
-    const filter = itemId || state.batchFilterItem || '';
-    state.batchFilterItem = null;
+    // Keep the chosen filter across create/edit/delete so the user returns to
+    // the same slice; an explicit null (All items) clears it.
+    if (itemId !== undefined) state.batchFilterItem = itemId ? Number(itemId) : null;
+    const filter = state.batchFilterItem || '';
     const visible = filter ? batches.filter(b => Number(b.stock_item_id) === Number(filter)) : batches;
     const totalQty = visible.reduce((sum, b) => sum + (Number(b.qty) || 0), 0);
     const totalValue = visible.reduce((sum, b) => sum + (Number(b.value) || 0), 0);
     const filterOptions = items.map(i => `<option value="${i.id}" ${Number(filter) === Number(i.id) ? 'selected' : ''}>${esc(i.name)}</option>`).join('');
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const soon = new Date(Date.parse(`${today}T00:00:00Z`) + 30 * 86400000).toISOString().slice(0, 10);
+    const expiryCell = (d) => {
+      if (!d) return '—';
+      const badge = d < today ? ' <span class="badge badge-danger">Expired</span>'
+        : d <= soon ? ' <span class="badge badge-warn">Expiring</span>' : '';
+      return esc(fmtDate(d)) + badge;
+    };
     const rows = visible.map(b => `<tr>
         <td>${esc(b.stock_item_name) || '—'}</td>
         <td>${esc(b.batch_no) || '—'}${b.color || b.design ? `<div class="muted" style="font-size:10.5px">${esc([b.color, b.design].filter(Boolean).join(' · '))}</div>` : ''}</td>
@@ -3501,9 +3511,9 @@ const app = {
         <td class="num">${money(b.rate)}</td>
         <td class="num">${money(b.value)}</td>
         <td>${b.mfg_date ? esc(fmtDate(b.mfg_date)) : '—'}</td>
-        <td>${b.expiry_date ? esc(fmtDate(b.expiry_date)) : '—'}</td>
+        <td>${expiryCell(b.expiry_date)}</td>
         <td><div class="row-actions"><button class="btn btn-ghost btn-sm" onclick="app.batchForm(${b.id})">Edit</button><button class="btn btn-ghost btn-sm" onclick="app.deleteBatch(${b.id})">Delete</button></div></td>
-      </tr>`).join('') || '<tr><td colspan="10" class="empty">No batches recorded.</td></tr>';
+      </tr>`).join('') || `<tr><td colspan="10" class="empty">${filter ? 'No batches recorded for this item.' : 'No batches recorded yet. Use “New batch” to add one.'}</td></tr>`;
     $('#pageActions').innerHTML = `<button class="btn btn-primary" onclick="app.batchForm()">+ New batch</button>`;
     $('#pageBody').innerHTML = `
       <div class="card">
