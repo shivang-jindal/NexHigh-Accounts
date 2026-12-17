@@ -1027,6 +1027,7 @@ const extras = require('./extras');
 const tools = require('./tools');
 const enhance = require('./enhance');
 const operations = require('./operations');
+const inventory = require('./inventory');
 
 // Facade so feature modules can use DB methods even before unlock,
 // delegating to secureDb's current in-memory database.
@@ -1700,64 +1701,6 @@ app.post('/api/godowns', authMiddleware, (req, res) => {
   const info = db.prepare(`INSERT INTO godowns (company_id, name, address) VALUES (?,?,?)`).run([company_id, name, address]);
   res.status(201).json({ id: info.lastInsertRowid });
 });
-app.get('/api/companies/:companyId/stock-items', authMiddleware, (req, res) => {
-  const rows = db.prepare(`
-    SELECT si.*, sg.name AS stock_group_name, u.name AS unit_name, u.symbol AS unit_symbol
-    FROM stock_items si LEFT JOIN stock_groups sg ON sg.id = si.stock_group_id AND sg.company_id = si.company_id
-    LEFT JOIN units u ON u.id = si.unit_id AND u.company_id = si.company_id
-    WHERE si.company_id = ? ORDER BY si.name`).all([req.companyId]);
-  res.json(rows);
-});
-app.post('/api/stock-items', authMiddleware, (req, res) => {
-  const { company_id, stock_group_id, unit_id, name, opening_quantity, opening_rate, is_batch_wise = 0 } = req.body || {};
-  const targetCompanyId = Number(company_id);
-  if (!Number.isInteger(targetCompanyId)) return res.status(400).json({ error: 'Valid company required' });
-  if (!name) return res.status(400).json({ error: 'Name required' });
-  if (stock_group_id !== undefined && stock_group_id !== null && stock_group_id !== '') {
-    const groupOwned = db.prepare('SELECT id FROM stock_groups WHERE id = ? AND company_id = ?').get([stock_group_id, targetCompanyId]);
-    if (!groupOwned) return res.status(400).json({ error: 'Stock group not found in this company' });
-  }
-  if (unit_id !== undefined && unit_id !== null && unit_id !== '') {
-    const unitOwned = db.prepare('SELECT id FROM units WHERE id = ? AND company_id = ?').get([unit_id, targetCompanyId]);
-    if (!unitOwned) return res.status(400).json({ error: 'Unit not found in this company' });
-  }
-  const opening_value = money((opening_quantity || 0) * (opening_rate || 0));
-  const info = db.prepare(`INSERT INTO stock_items
-    (company_id, stock_group_id, unit_id, name, opening_quantity, opening_rate, opening_value, is_batch_wise)
-    VALUES (?,?,?,?,?,?,?,?)`).run([targetCompanyId, stock_group_id, unit_id, name, opening_quantity || 0, opening_rate || 0, opening_value, is_batch_wise]);
-  res.status(201).json({ id: info.lastInsertRowid });
-});
-
-app.put('/api/stock-items/:id', authMiddleware, (req, res) => {
-  const { stock_group_id, unit_id, name, opening_quantity, opening_rate, is_batch_wise, reorder_level } = req.body || {};
-  if (!name) return res.status(400).json({ error: 'Name required' });
-  const currentStock = db.prepare('SELECT id FROM stock_items WHERE id = ? AND company_id = ?').get([req.params.id, req.companyId]);
-  if (!currentStock) return res.status(404).json({ error: 'Stock item not found' });
-  if (stock_group_id !== undefined && stock_group_id !== null && stock_group_id !== '') {
-    const groupOwned = db.prepare('SELECT id FROM stock_groups WHERE id = ? AND company_id = ?').get([stock_group_id, req.companyId]);
-    if (!groupOwned) return res.status(400).json({ error: 'Stock group not found in this company' });
-  }
-  if (unit_id !== undefined && unit_id !== null && unit_id !== '') {
-    const unitOwned = db.prepare('SELECT id FROM units WHERE id = ? AND company_id = ?').get([unit_id, req.companyId]);
-    if (!unitOwned) return res.status(400).json({ error: 'Unit not found in this company' });
-  }
-  const rate = opening_rate == null ? null : money(opening_rate);
-  const qty = opening_quantity == null ? null : money(opening_quantity);
-  const value = (qty != null || rate != null)
-    ? money((qty != null ? qty : 0) * (rate != null ? rate : 0)) : null;
-  const result = db.prepare(`UPDATE stock_items SET
-      name = COALESCE(?, name), stock_group_id = COALESCE(?, stock_group_id), unit_id = COALESCE(?, unit_id),
-      opening_quantity = COALESCE(?, opening_quantity), opening_rate = COALESCE(?, opening_rate),
-      opening_value = COALESCE(?, opening_value), is_batch_wise = COALESCE(?, is_batch_wise),
-      reorder_level = COALESCE(?, reorder_level)
-    WHERE id = ? AND company_id = ?`)
-    .run([name, stock_group_id || null, unit_id || null, qty, rate, value,
-      is_batch_wise == null ? null : is_batch_wise ? 1 : 0, reorder_level == null ? null : money(reorder_level),
-      req.params.id, req.companyId]);
-  if (!result.changes) return res.status(404).json({ error: 'Stock item not found' });
-  res.json({ ok: true });
-});
-
 app.get('/api/companies/:companyId/cost-centers', authMiddleware, (req, res) => {
   res.json(db.prepare('SELECT * FROM cost_centers WHERE company_id = ? ORDER BY name').all([req.companyId]));
 });
@@ -2509,6 +2452,11 @@ app.get('/api/reports/stock-summary', authMiddleware, (req, res) => {
 // CORE MODULES — assets, payroll, loans, cheques, statements, CSV import
 // ========================================================================
 require('./modules')(app, { db: dbFacade, authMiddleware, requireCompany, money });
+
+// ========================================================================
+// INVENTORY MASTERS — stock items with textile dimensions, batches
+// ========================================================================
+inventory(app, { db: dbFacade, authMiddleware, requireCompany, money });
 
 // ========================================================================
 // EXTRA FEATURES — audit, templates, recurring, locks, attachments,
