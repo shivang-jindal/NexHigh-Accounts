@@ -107,6 +107,10 @@ test('stock items keep the full textile field set and batches are company-scoped
   assert.equal(items[0].gst_rate, 0);
   assert.equal(items[0].rack, 'B-2');
   assert.equal(items[0].material, 'Cotton', 'fields absent from the payload are preserved');
+  assert.equal((await call('PUT', `/api/stock-items/${id}`, { stock_group_id: null })).status, 200);
+  items = (await call('GET', '/api/companies/1/stock-items')).data;
+  assert.equal(items[0].stock_group_id, null, 'an explicit null clears stock_group_id');
+  assert.equal(items[0].unit_id, 1);
   assert.equal((await call('PUT', '/api/stock-items/999', { name: 'Missing' })).status, 404);
 
   const batch = await call('POST', '/api/batches', {

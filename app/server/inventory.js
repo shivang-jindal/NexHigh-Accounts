@@ -224,23 +224,23 @@ module.exports = function registerInventory(app, ctx) {
     }
     const qty = fields.opening_quantity === undefined ? current.opening_quantity : fields.opening_quantity;
     const rate = fields.opening_rate === undefined ? current.opening_rate : fields.opening_rate;
-    const value = (fields.opening_quantity !== undefined || fields.opening_rate !== undefined) ? money(qty * rate) : current.opening_value;
-
-    const updates = {
-      name: fields.name,
-      stock_group_id: body.stock_group_id || null,
-      unit_id: body.unit_id || null,
-      opening_quantity: fields.opening_quantity,
-      opening_rate: fields.opening_rate,
-      opening_value: value,
-      is_batch_wise: fields.is_batch_wise,
-      reorder_level: fields.reorder_level,
-      gst_rate: fields.gst_rate,
-      unit_factor: fields.unit_factor,
-    };
+    const updates = {};
+    if (fields.name !== undefined) updates.name = fields.name;
+    for (const key of ['stock_group_id', 'unit_id']) {
+      if (!Object.prototype.hasOwnProperty.call(body, key)) continue;
+      updates[key] = body[key] === '' || body[key] === null ? null : body[key];
+    }
+    if (fields.opening_quantity !== undefined) updates.opening_quantity = fields.opening_quantity;
+    if (fields.opening_rate !== undefined) updates.opening_rate = fields.opening_rate;
+    if (fields.opening_quantity !== undefined || fields.opening_rate !== undefined) updates.opening_value = money(qty * rate);
+    if (fields.is_batch_wise !== undefined) updates.is_batch_wise = fields.is_batch_wise;
+    if (fields.reorder_level !== undefined) updates.reorder_level = fields.reorder_level;
+    if (fields.gst_rate !== undefined) updates.gst_rate = fields.gst_rate;
+    if (fields.unit_factor !== undefined) updates.unit_factor = fields.unit_factor;
     for (const key of Object.keys(TEXT_FIELDS)) if (fields[key] !== undefined) updates[key] = fields[key];
-    const keys = Object.keys(updates).filter(k => updates[k] !== undefined);
-    const result = db.prepare(`UPDATE stock_items SET ${keys.map(k => `${k} = COALESCE(?, ${k})`).join(', ')}
+    const keys = Object.keys(updates);
+    if (!keys.length) return res.json({ ok: true });
+    const result = db.prepare(`UPDATE stock_items SET ${keys.map(k => `${k} = ?`).join(', ')}
       WHERE id = ? AND company_id = ?`).run([...keys.map(k => updates[k]), req.params.id, req.companyId]);
     if (!result.changes) return res.status(404).json({ error: 'Stock item not found' });
     res.json({ ok: true });
