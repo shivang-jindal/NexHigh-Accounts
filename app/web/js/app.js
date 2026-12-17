@@ -3487,8 +3487,11 @@ const app = {
     ]);
     state.batches = batches; state.stockItems = items; state.godowns = godowns;
     // Keep the chosen filter across create/edit/delete so the user returns to
-    // the same slice; an explicit null (All items) clears it.
+    // the same slice; an explicit null (All items) clears it. A filter for an
+    // item that no longer exists (deleted item or another company's books) is
+    // dropped instead of silently showing an empty list.
     if (itemId !== undefined) state.batchFilterItem = itemId ? Number(itemId) : null;
+    if (state.batchFilterItem && !items.some(i => Number(i.id) === Number(state.batchFilterItem))) state.batchFilterItem = null;
     const filter = state.batchFilterItem || '';
     const visible = filter ? batches.filter(b => Number(b.stock_item_id) === Number(filter)) : batches;
     const totalQty = visible.reduce((sum, b) => sum + (Number(b.qty) || 0), 0);
