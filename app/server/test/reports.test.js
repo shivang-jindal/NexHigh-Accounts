@@ -221,4 +221,13 @@ test('bank reconciliation matches the bank ledger leg, not the balanced voucher 
   assert.equal(summary.totals.unreconciled_net, 1000);
   assert.equal(summary.totals.difference, -1000);
   assert.equal(summary.totals.unreconciled_count, 1);
+
+  // A statement line with an unparseable date silently disappears from the
+  // summary and can never be matched, so it is rejected at entry.
+  const postLine = (body) => fetch(`${base}/api/bank-recon`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  assert.equal((await postLine({ ledger_id: 10, txn_date: 'not-a-date', amount: 10 })).status, 400);
+  assert.equal((await postLine({ ledger_id: 10, txn_date: '2026-02-30', amount: 10 })).status, 400, 'impossible calendar dates are rejected');
+  assert.equal((await postLine({ ledger_id: 10, txn_date: '2026-12-31', amount: 10 })).status, 201);
 });

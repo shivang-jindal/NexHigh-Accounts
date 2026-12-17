@@ -644,6 +644,12 @@ function registerEnhancements(app, ctx) {
     if (!txn_date || amount === undefined || amount === null || amount === '' || !Number.isFinite(Number(amount))) {
       return res.status(400).json({ error: 'date and numeric amount required' });
     }
+    // A bad date silently drops the line from the summary and from matching.
+    const parsedDate = new Date(`${String(txn_date)}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(txn_date)) || Number.isNaN(parsedDate.getTime())
+      || parsedDate.toISOString().slice(0, 10) !== String(txn_date)) {
+      return res.status(400).json({ error: 'txn_date must be a valid YYYY-MM-DD date' });
+    }
     if (ledger_id) {
       const ledgerOwned = db.prepare('SELECT id FROM ledgers WHERE id = ? AND company_id = ?').get([ledger_id, req.companyId]);
       if (!ledgerOwned) return res.status(400).json({ error: 'Bank ledger not found in this company' });
