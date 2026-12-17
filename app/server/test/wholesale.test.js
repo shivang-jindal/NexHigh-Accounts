@@ -176,4 +176,25 @@ test('wholesale order reserves stock and posts linked dispatch, invoice, payment
   const onHand = 10 + sqlDb.exec(`SELECT SUM(CASE WHEN sm.is_inward = 1 THEN sm.qty ELSE -sm.qty END)
     FROM stock_movements sm JOIN stock_journal sj ON sj.id=sm.stock_journal_id WHERE sj.company_id=1 AND sj.is_cancelled=0`)[0].values[0][0];
   assert.equal(onHand, 4);
+
+  // Inter-godown transfers must validate their date before writing a journal:
+  // a garbage date is stored as-is and later disappears from date-range reports.
+  sqlDb.run("INSERT INTO godowns VALUES (2,1,'Overflow')");
+  const badTransfer = await call('POST', '/api/stock/transfers', {
+    from_godown: 1, to_godown: 2, date: 'not-a-date', items: [{ stock_item_id: 1, qty: 1, rate: 10 }],
+  });
+  assert.equal(badTransfer.status, 400, 'transfer dates are validated');
+  const transfer = await call('POST', '/api/stock/transfers', {
+    from_godown: 1, to_godown: 2, date: '2026-12-06', items: [{ stock_item_id: 1, qty: 2, rate: 10 }],
+  });
+  assert.equal(transfer.status, 201, JSON.stringify(transfer.data));
+  assert.equal(transfer.data.lines, 2);
+  const legs = sqlDb.exec(`SELECT godown_id, is_inward, qty FROM stock_movements
+    WHERE stock_journal_id = ${Number(transfer.data.id)} ORDER BY id`)[0].values;
+  assert.deepEqual(legs, [[1, 0, 2], [2, 1, 2]], 'one outward and one inward leg carry their godown');
+  sqlDb.run("INSERT INTO period_locks (company_id, from_date, to_date) VALUES (1, '2026-12-01', '2026-12-31')");
+  assert.equal((await call('POST', '/api/stock/transfers', {
+    from_godown: 1, to_godown: 2, date: '2026-12-15', items: [{ stock_item_id: 1, qty: 1 }],
+  })).status, 400, 'a locked period rejects transfers');
+  sqlDb.run('DELETE FROM period_locks');
 });

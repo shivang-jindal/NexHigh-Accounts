@@ -1072,6 +1072,7 @@ module.exports = function registerModules(app, ctx) {
   app.post('/api/stock/transfers', authMiddleware, requireCompany, (req, res) => {
     const b = req.body || {};
     const from = b.from_godown, to = b.to_godown, date = String(b.date || new Date().toISOString().slice(0, 10));
+    if (!validOrderDate(date)) return res.status(400).json({ error: 'Transfer date must be a valid YYYY-MM-DD date' });
     const items = Array.isArray(b.items) ? b.items.filter(x => x && x.stock_item_id && Number(x.qty) > 0) : [];
     if (!from || !to || Number(from) === Number(to)) return res.status(400).json({ error: 'Choose two different godowns' });
     if (!items.length) return res.status(400).json({ error: 'At least one item with quantity required' });
