@@ -143,4 +143,21 @@ test('stock items keep the full textile field set and batches are company-scoped
   assert.equal((await call('DELETE', '/api/batches/50')).status, 404, 'another company\'s batch is not deletable');
   assert.equal((await call('DELETE', `/api/batches/${bid}`)).status, 200);
   assert.equal((await call('GET', '/api/companies/1/batches')).data.length, 0);
+
+  // Malformed master-data IDs are rejected instead of reaching a SQL bind.
+  const badGroup = await call('POST', '/api/stock-items', { company_id: 1, name: 'Bad group', stock_group_id: {} });
+  assert.equal(badGroup.status, 400, 'an object stock_group_id is a validation error, not a server crash');
+  const badUnit = await call('PUT', `/api/stock-items/${id}`, { unit_id: [] });
+  assert.equal(badUnit.status, 400, 'an array unit_id is a validation error');
+  const boolGroup = await call('PUT', `/api/stock-items/${id}`, { stock_group_id: true });
+  assert.equal(boolGroup.status, 400, 'a boolean is not a stock group ID');
+
+  // Numeric batch fields only accept numbers or numeric strings.
+  assert.equal((await call('POST', '/api/batches', { stock_item_id: id, batch_no: 'T1', godown_id: true })).status, 400,
+    'a boolean godown_id must not silently become godown 1');
+  assert.equal((await call('POST', '/api/batches', { stock_item_id: id, batch_no: 'T2', qty: [] })).status, 400,
+    'an array quantity must not silently become 0');
+  assert.equal((await call('POST', '/api/batches', { stock_item_id: id, batch_no: 'T3', rate: 'abc' })).status, 400);
+  assert.equal((await call('POST', '/api/batches', { stock_item_id: id, batch_no: 'T4', qty: '4.5', rate: '2' })).status, 201,
+    'numeric strings from HTML inputs stay accepted');
 });

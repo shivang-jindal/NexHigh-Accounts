@@ -37,7 +37,13 @@ function textValue(value, label, max) {
 
 function numberValue(value, label, { min = -Infinity, max = Infinity, exclusiveMin = false } = {}) {
   if (value === undefined || value === null || value === '') return { skip: true };
-  const n = Number(value);
+  // Only real numbers and numeric strings are quantities. Without this,
+  // Number(true) === 1 and Number([]) === 0 would silently accept booleans
+  // and arrays as valid stock/batch values.
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && value.trim() !== '') n = Number(value);
+  else return { error: `${label} must be a valid number` };
   const belowMin = exclusiveMin ? n <= min : n < min;
   if (!Number.isFinite(n) || belowMin || n > max) {
     const range = Number.isFinite(min) && Number.isFinite(max) ? `from ${min} to ${max}`
@@ -45,6 +51,18 @@ function numberValue(value, label, { min = -Infinity, max = Infinity, exclusiveM
       : Number.isFinite(min) ? (exclusiveMin ? `greater than ${min}` : `at least ${min}`) : 'a valid number';
     return { error: `${label} must be ${range}` };
   }
+  return { value: n };
+}
+
+// Master-data foreign keys (company/stock group/unit/godown). Booleans, arrays
+// and objects are rejected here so they can never reach a SQL bind parameter.
+function idValue(value, label) {
+  if (value === undefined || value === null || value === '') return { skip: true };
+  let n;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && /^\d+$/.test(value.trim())) n = Number(value.trim());
+  else return { error: `${label} must be a positive whole number ID` };
+  if (!Number.isInteger(n) || n <= 0) return { error: `${label} must be a positive whole number ID` };
   return { value: n };
 }
 
@@ -167,18 +185,23 @@ module.exports = function registerInventory(app, ctx) {
 
   app.post('/api/stock-items', authMiddleware, (req, res) => {
     const body = req.body || {};
-    const targetCompanyId = Number(body.company_id);
-    if (!Number.isInteger(targetCompanyId)) return res.status(400).json({ error: 'Valid company required' });
+    const targetCompany = idValue(body.company_id, 'Company');
+    if (targetCompany.error || targetCompany.skip) return res.status(400).json({ error: targetCompany.error || 'Valid company required' });
+    const targetCompanyId = targetCompany.value;
     const normalized = normalizeStockItemFields(body);
     if (normalized.error) return res.status(400).json({ error: normalized.error });
     const fields = normalized.values;
     if (!fields.name) return res.status(400).json({ error: 'Name required' });
-    if (body.stock_group_id !== undefined && body.stock_group_id !== null && body.stock_group_id !== '') {
-      const groupOwned = db.prepare('SELECT id FROM stock_groups WHERE id = ? AND company_id = ?').get([body.stock_group_id, targetCompanyId]);
+    const groupId = idValue(body.stock_group_id, 'Stock group');
+    if (groupId.error) return res.status(400).json({ error: groupId.error });
+    if (groupId.value !== undefined) {
+      const groupOwned = db.prepare('SELECT id FROM stock_groups WHERE id = ? AND company_id = ?').get([groupId.value, targetCompanyId]);
       if (!groupOwned) return res.status(400).json({ error: 'Stock group not found in this company' });
     }
-    if (body.unit_id !== undefined && body.unit_id !== null && body.unit_id !== '') {
-      const unitOwned = db.prepare('SELECT id FROM units WHERE id = ? AND company_id = ?').get([body.unit_id, targetCompanyId]);
+    const unitId = idValue(body.unit_id, 'Unit');
+    if (unitId.error) return res.status(400).json({ error: unitId.error });
+    if (unitId.value !== undefined) {
+      const unitOwned = db.prepare('SELECT id FROM units WHERE id = ? AND company_id = ?').get([unitId.value, targetCompanyId]);
       if (!unitOwned) return res.status(400).json({ error: 'Unit not found in this company' });
     }
     const openingQty = fields.opening_quantity || 0;
@@ -186,8 +209,8 @@ module.exports = function registerInventory(app, ctx) {
     const openingValue = money(openingQty * openingRate);
     const columns = {
       company_id: targetCompanyId,
-      stock_group_id: body.stock_group_id || null,
-      unit_id: body.unit_id || null,
+      stock_group_id: groupId.value === undefined ? null : groupId.value,
+      unit_id: unitId.value === undefined ? null : unitId.value,
       name: fields.name,
       opening_quantity: openingQty,
       opening_rate: openingRate,
@@ -214,22 +237,20 @@ module.exports = function registerInventory(app, ctx) {
     if (normalized.error) return res.status(400).json({ error: normalized.error });
     const fields = normalized.values;
     if (fields.name !== undefined && !fields.name) return res.status(400).json({ error: 'Name required' });
-    if (body.stock_group_id !== undefined && body.stock_group_id !== null && body.stock_group_id !== '') {
-      const groupOwned = db.prepare('SELECT id FROM stock_groups WHERE id = ? AND company_id = ?').get([body.stock_group_id, req.companyId]);
-      if (!groupOwned) return res.status(400).json({ error: 'Stock group not found in this company' });
-    }
-    if (body.unit_id !== undefined && body.unit_id !== null && body.unit_id !== '') {
-      const unitOwned = db.prepare('SELECT id FROM units WHERE id = ? AND company_id = ?').get([body.unit_id, req.companyId]);
-      if (!unitOwned) return res.status(400).json({ error: 'Unit not found in this company' });
+    const updates = {};
+    for (const [key, label, table] of [['stock_group_id', 'Stock group', 'stock_groups'], ['unit_id', 'Unit', 'units']]) {
+      if (!Object.prototype.hasOwnProperty.call(body, key)) continue;
+      const id = idValue(body[key], label);
+      if (id.error) return res.status(400).json({ error: id.error });
+      if (id.value !== undefined) {
+        const owned = db.prepare(`SELECT id FROM ${table} WHERE id = ? AND company_id = ?`).get([id.value, req.companyId]);
+        if (!owned) return res.status(400).json({ error: `${label} not found in this company` });
+      }
+      updates[key] = id.value === undefined ? null : id.value;
     }
     const qty = fields.opening_quantity === undefined ? current.opening_quantity : fields.opening_quantity;
     const rate = fields.opening_rate === undefined ? current.opening_rate : fields.opening_rate;
-    const updates = {};
     if (fields.name !== undefined) updates.name = fields.name;
-    for (const key of ['stock_group_id', 'unit_id']) {
-      if (!Object.prototype.hasOwnProperty.call(body, key)) continue;
-      updates[key] = body[key] === '' || body[key] === null ? null : body[key];
-    }
     if (fields.opening_quantity !== undefined) updates.opening_quantity = fields.opening_quantity;
     if (fields.opening_rate !== undefined) updates.opening_rate = fields.opening_rate;
     if (fields.opening_quantity !== undefined || fields.opening_rate !== undefined) updates.opening_value = money(qty * rate);
