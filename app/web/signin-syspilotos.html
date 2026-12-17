@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="SysPilotOS Google sign-in gate for system tools and utilities.">
   <title>SysPilotOS — Sign in with Google</title>
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">
-  <link rel="stylesheet" href="/css/google-signin.css?v=5">
+  <link rel="stylesheet" href="/css/google-signin.css?v=6">
 </head>
 <body>
-  <div class="gate-card" data-category="tools">
+  <main class="gate-card" data-category="tools" aria-labelledby="gateTitle">
     <div class="gate-header-section">
       <img class="gate-logo" src="/img/logo.svg?v=8" alt="SysPilotOS" width="56" height="56">
       <div class="gate-eyebrow">SysPilotOS</div>
-      <h1 class="gate-title">Sign in to continue</h1>
+      <h1 class="gate-title" id="gateTitle">Sign in to continue</h1>
       <p class="gate-sub">Access your system tools workspace. Sign in with your Google account to unlock document management, bank reconciliation, budgeting, and import/export utilities.</p>
     </div>
 
@@ -29,7 +30,7 @@
     </div>
 
     <div class="gate-features-section">
-      <h3 class="permissions-title">Tools access</h3>
+      <h2 class="permissions-title">Tools access</h2>
       <div class="features-grid">
         <div class="feature-card"><span class="feature-icon" aria-hidden="true">▤</span><strong>Document Manager</strong><span>Attachments &amp; expiry</span></div>
         <div class="feature-card"><span class="feature-icon" aria-hidden="true">◎</span><strong>Bank Reconciliation</strong><span>Smart transaction matching</span></div>
@@ -68,7 +69,7 @@
     <div id="authError" class="gate-error" style="display:none" aria-live="polite"></div>
 
     <p class="gate-note">By continuing, you agree that NexHigh can store a local profile containing your name and email.</p>
-  </div>
+  </main>
 
   <div class="gate-footer">SysPilotOS · Advanced tools &amp; utilities</div>
 

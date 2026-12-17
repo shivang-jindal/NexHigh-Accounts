@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Sign in to your NexHigh Accounts workspace.">
   <title>NexHigh Accounts — Sign In</title>
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">  <link rel="stylesheet" href="css/auth.css?v=27">
 </head>
 <body>
-  <div class="auth-wrap">
+  <main class="auth-wrap">
     <div class="auth-card">
       <div class="auth-brand">
         <div class="brand-lockup"><img class="logo-icon" src="/img/logo.svg?v=8" alt="NexHigh Accounts">
@@ -23,11 +24,11 @@
           <!-- Honeypot: real users never see or fill this -->
           <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
           <div class="field">
-            <label class="field-label">Username</label>
+            <label class="field-label" for="username">Username</label>
             <input type="text" id="username" class="field-input" placeholder="Enter your username" autocomplete="username" required>
           </div>
           <div class="field">
-            <label class="field-label">Password</label>
+            <label class="field-label" for="password">Password</label>
             <input type="password" id="password" class="field-input" placeholder="Enter your password" autocomplete="current-password" required>
           </div>
           <div class="field-actions">
@@ -42,7 +43,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </main>
 
   <script type="importmap">
   {"imports":{

@@ -10,8 +10,8 @@
   /* Text hierarchy */
   --color-text-primary: #f0f4f8;
   --color-text-secondary: #a0aec0;
-  --color-text-muted: #6b7b8c;
-  --color-text-faint: #4a5a6a;
+  --color-text-muted: #93a3b3; /* >= 4.5:1 on --color-card */
+  --color-text-faint: #8193a4; /* >= 4.5:1 on --color-card */
   
   /* Accent colors by category */
   --color-workspace: #10b981;

@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Sign in to NexHigh Manufacturing with Google for production management.">
   <title>NexHigh Manufacturing — Sign in with Google</title>
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">
-  <link rel="stylesheet" href="/css/google-signin.css?v=5">
+  <link rel="stylesheet" href="/css/google-signin.css?v=6">
 </head>
 <body>
-  <div class="gate-card" data-category="manufacturing">
+  <main class="gate-card" data-category="manufacturing" aria-labelledby="gateTitle">
     <div class="gate-header-section">
       <img class="gate-logo" src="/img/logo.svg?v=8" alt="NexHigh Manufacturing" width="56" height="56">
       <div class="gate-eyebrow">NexHigh · Manufacturing &amp; Production</div>
-      <h1 class="gate-title">Sign in to continue</h1>
+      <h1 class="gate-title" id="gateTitle">Sign in to continue</h1>
       <p class="gate-sub">This manufacturing workspace is protected. Sign in with your Google account to unlock production modules, BOM management, and work order tracking.</p>
     </div>
 
@@ -83,7 +84,7 @@
     <div id="authError" class="gate-error" style="display:none" aria-live="polite"></div>
 
     <p class="gate-note">By continuing, you agree that NexHigh can store a local profile containing your name and email.</p>
-  </div>
+  </main>
 
   <div class="gate-footer">NexHigh Manufacturing · Local-first production management</div>
 

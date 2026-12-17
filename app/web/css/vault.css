@@ -1,13 +1,14 @@
 /* NexHigh Secure Vault — standalone encryption tool */
 :root{
   --green:#22c55e;--green-dark:#16a34a;--green-soft:rgba(34,197,94,.13);
-  --ink:#4ade80;--ink2:#22c55e;--muted:#16a34a;--line:#262626;--line2:#363636;
+  --ink:#e8eef4;--ink2:#cdd8e2;--muted:#93a3b3;--line:#262626;--line2:#363636;
   --canvas:#000000;--card:#0e0e0e;--cream:#171717;--rose:#f43f5e;--amber:#fbbf24;
   --sans:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;--serif:ui-serif,Georgia,serif;--mono:ui-monospace,'Cascadia Mono',Consolas,monospace;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--canvas);color:var(--ink);font-family:var(--sans);font-size:13px;line-height:1.55;min-height:100vh}
 button,input,textarea{font:inherit}
+button{background:none;border:none;color:inherit}
 .vault-app{max-width:860px;margin:0 auto;padding:24px 20px 40px}
 .vault-header{display:flex;align-items:center;justify-content:space-between;padding-bottom:18px;border-bottom:1px solid var(--line)}
 .vault-brand{display:flex;align-items:center;gap:12px}

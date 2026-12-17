@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Create or open a password-protected, portable NexHigh vault file. Encryption happens in your browser.">
   <title>NexHigh Secure Vault</title>
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">
-  <link rel="stylesheet" href="css/vault.css?v=7">
+  <link rel="stylesheet" href="css/vault.css?v=8">
 </head>
 <body>
-  <div class="vault-app">
+  <main class="vault-app">
     <header class="vault-header">
       <div class="vault-brand">
         <div class="brand-lockup"><img class="logo-icon" src="/img/logo.svg?v=8" alt="NexHigh Accounts">
@@ -55,14 +56,14 @@
       <div class="vcard">
         <h2>2. Set a password</h2>
         <p class="hint">Use a strong password. It cannot be recovered — keep it safe and share it only with people you trust.</p>
-        <div class="field"><label>Vault Password</label><input type="password" id="vpass" placeholder="Enter a strong password" autocomplete="new-password"></div>
-        <div class="field"><label>Confirm Password</label><input type="password" id="vpass2" placeholder="Re-enter password" autocomplete="new-password"></div>
+        <div class="field"><label for="vpass">Vault Password</label><input type="password" id="vpass" placeholder="Enter a strong password" autocomplete="new-password"></div>
+        <div class="field"><label for="vpass2">Confirm Password</label><input type="password" id="vpass2" placeholder="Re-enter password" autocomplete="new-password"></div>
         <div class="strength"><div class="strength-bar" id="strengthBar"></div><span id="strengthText"></span></div>
       </div>
 
       <div class="vcard">
         <h2>3. Download encrypted vault</h2>
-        <div class="field"><label>File name</label><input id="vname" value="nexhigh-vault" placeholder="File name (without extension)"></div>
+        <div class="field"><label for="vname">File name</label><input id="vname" value="nexhigh-vault" placeholder="File name (without extension)"></div>
         <button class="btn solid big" onclick="vault.createVault()">&#128274; Encrypt &amp; Download Vault</button>
         <div id="createStatus" class="status-line"></div>
         <p class="hint" style="margin-top:10px">Output: <code>.nexhigh-vault</code> file encrypted with AES-256-GCM (PBKDF2-SHA256, 210,000 iterations).</p>
@@ -78,7 +79,7 @@
       </div>
       <div class="vcard">
         <h2>2. Enter the password</h2>
-        <div class="field"><label>Vault Password</label><input type="password" id="vopenPass" placeholder="Password shared with you" autocomplete="off"></div>
+        <div class="field"><label for="vopenPass">Vault Password</label><input type="password" id="vopenPass" placeholder="Password shared with you" autocomplete="off"></div>
         <button class="btn solid big" onclick="vault.openVault()">&#128275; Unlock Vault</button>
         <div id="openStatus" class="status-line"></div>
       </div>
@@ -91,7 +92,7 @@
     </section>
 
     <footer class="vault-footer">NexHigh Accounts — your data, encrypted and portable. &#128274;</footer>
-  </div>
+  </main>
   <script src="js/vault.js?v=5"></script>
 </body>
 </html>

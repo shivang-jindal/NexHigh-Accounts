@@ -3,27 +3,28 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Create the first NexHigh Accounts administrator for this encrypted installation.">
   <title>NexHigh Accounts — Create Administrator</title>
   <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">
   <link rel="stylesheet" href="css/auth.css?v=27">
 </head>
 <body>
-  <div class="auth-wrap"><div class="auth-card">
+  <main class="auth-wrap"><div class="auth-card">
     <div class="auth-brand"><div class="brand-lockup"><img class="logo-icon" src="/img/logo.svg?v=8" alt="NexHigh Accounts">
       <span class="brand-lock-text"><span class="logo-wordmark">NexHigh <b>Accounts</b></span><span class="brand-tag">First-install administrator</span></span></div></div>
     <div class="auth-body">
       <h1 class="auth-title">Create your administrator</h1>
       <p class="auth-sub">No known default account exists. Choose a unique administrator username and a strong password. Your admin password must be <b>different from your master (encryption) password</b>.</p>
       <form id="setupForm">
-        <div class="field"><label class="field-label">Administrator username</label><input type="text" id="su-user" class="field-input" autocomplete="off" required></div>
-        <div class="field"><label class="field-label">Administrator password</label><input type="password" id="su-pass" class="field-input" autocomplete="new-password" required></div>
-        <div class="field"><label class="field-label">Confirm password</label><input type="password" id="su-pass2" class="field-input" autocomplete="new-password" required></div>
+        <div class="field"><label class="field-label" for="su-user">Administrator username</label><input type="text" id="su-user" class="field-input" autocomplete="off" required></div>
+        <div class="field"><label class="field-label" for="su-pass">Administrator password</label><input type="password" id="su-pass" class="field-input" autocomplete="new-password" required></div>
+        <div class="field"><label class="field-label" for="su-pass2">Confirm password</label><input type="password" id="su-pass2" class="field-input" autocomplete="new-password" required></div>
         <div class="field-actions"><button type="submit" class="btn btn-primary" id="suBtn">Create administrator</button></div>
         <div id="suError" class="auth-error" style="display:none"></div>
       </form>
       <div class="auth-footer"><p>Password rules: 10+ characters with upper/lower/digit/symbol, or 14+ characters. No common passwords. Store it in a password manager.</p></div>
     </div>
-  </div></div>
+  </div></main>
   <script type="module">
     const form=document.getElementById('setupForm'),err=document.getElementById('suError'),btn=document.getElementById('suBtn');
     function show(m){err.textContent=m;err.style.display='block';}
