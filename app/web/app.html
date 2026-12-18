@@ -548,6 +548,23 @@
     </div>
   </div>
 
+  <!-- Shared confirmation / small data-entry dialog (replaces window.confirm/prompt) -->
+  <div class="overlay" id="askModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askMessage">
+    <div class="overlay-bg" id="askBg"></div>
+    <div class="dialog" style="max-width:460px">
+      <div class="dialog-head" id="askHead"><span class="dialog-title" id="askTitle">Confirm</span></div>
+      <div class="dialog-body">
+        <p class="lead" id="askMessage" style="display:none"></p>
+        <div id="askFields"></div>
+        <div class="error" id="askError" role="alert" style="display:none"></div>
+        <div class="dialog-foot">
+          <button class="btn ghost" id="askCancel" type="button">Cancel</button>
+          <button class="btn solid" id="askConfirm" type="button">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" role="status" aria-live="polite"></div>
   <script type="importmap">
   {"imports":{
@@ -558,7 +575,7 @@
   }}
   </script>
   <script type="module" src="/js/firebase-log.js?v=1"></script>
-  <script src="js/app.js?v=53"></script>
+  <script src="js/app.js?v=54"></script>
   <script>
     // Shell-only: close the off-canvas navigation after a destination is chosen.
     document.addEventListener('click', function (event) {

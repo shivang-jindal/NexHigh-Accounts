@@ -714,6 +714,9 @@ const app = {
 
     if (typing) return;
 
+    // The shared ask dialog owns keyboard input while it is open.
+    if ($('#askModal').style.display === 'flex') return;
+
     // Ctrl+Shift+C — calculator
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); this.openCalculator(); return; }
     // Ctrl+P — command palette
@@ -1346,8 +1349,8 @@ const app = {
             <div class="row-actions">
               <button class="btn btn-ghost btn-sm" onclick="app.userRestrictions(${u.id}, '${escJs(u.username)}')">Restrictions</button>
               <button class="btn btn-ghost btn-sm" onclick="app.userAccess(${u.id}, '${escJs(u.username)}')">Companies</button>
-              <button class="btn btn-ghost btn-sm" onclick="app.userEdit(${u.id})">Edit</button>
-              ${u.username !== state.user ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" onclick="app.userDelete(${u.id})">Delete</button>` : ''}
+              <button class="btn btn-ghost btn-sm" onclick="app.userEdit(${u.id}, '${escJs(u.username)}', '${escJs(u.role)}')">Edit</button>
+              ${u.username !== state.user ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" onclick="app.userDelete(${u.id}, '${escJs(u.username)}')">Delete</button>` : ''}
             </div>
           </td>
         </tr>`).join('');
@@ -1448,7 +1451,12 @@ const app = {
   },
 
   async removeDataPassword(id) {
-    if (!confirm('Remove the data access password for this user?')) return;
+    if (!(await this.ask({
+      title: 'Remove data access password',
+      message: 'This user will no longer need a password to open restricted modules. Continue?',
+      confirmLabel: 'Remove password',
+      danger: true,
+    }))) return;
     try {
       await api('DELETE', `/auth/users/${id}/data-password`);
       toast('Data access password removed', 'success');
@@ -1468,19 +1476,33 @@ const app = {
     } catch (e) { toast(e.message, 'error'); }
   },
 
-  async userEdit(id) {
-    const name = prompt('New username:');
-    if (!name) return;
-    const role = prompt('Role (admin/user):', 'user');
+  async userEdit(id, currentName = '', currentRole = 'user') {
+    const r = await this.ask({
+      title: 'Edit user',
+      message: 'Change the account name or its role. The password is not affected.',
+      confirmLabel: 'Save changes',
+      fields: [
+        { id: 'name', label: 'Username', value: currentName, required: true },
+        { id: 'role', label: 'Role', type: 'select', value: currentRole,
+          options: [{ value: 'user', label: 'User' }, { value: 'admin', label: 'Admin' }],
+          help: 'Admins can manage users, settings and every company.' },
+      ],
+    });
+    if (!r) return;
     try {
-      await api('PUT', `/auth/users/${id}`, { username: name, role: role || 'user' });
+      await api('PUT', `/auth/users/${id}`, { username: r.name.trim(), role: r.role || 'user' });
       toast('User updated', 'success');
       this.goto('users');
     } catch (e) { toast(e.message, 'error'); }
   },
 
-  async userDelete(id) {
-    if (!confirm('Delete this user?')) return;
+  async userDelete(id, username = '') {
+    if (!(await this.ask({
+      title: 'Delete user',
+      message: `Delete${username ? ` "${username}"` : ' this user'}? They will lose access immediately and this cannot be undone.`,
+      confirmLabel: 'Delete user',
+      danger: true,
+    }))) return;
     try {
       await api('DELETE', `/auth/users/${id}`);
       toast('User deleted', 'success');
@@ -1700,7 +1722,12 @@ const app = {
   },
 
   async dsSync(id) {
-    if (!confirm('Sync all accounting data to this cloud database? This will replace existing data in the cloud tables.')) return;
+    if (!(await this.ask({
+      title: 'Sync to cloud database',
+      message: 'All accounting data for this company will be written to the cloud database. Rows already there are replaced.',
+      confirmLabel: 'Sync data',
+      danger: true,
+    }))) return;
     toast('Syncing data to cloud...', 'info');
     try {
       const r = await api('POST', `/data-sources/${id}/sync`, {});
@@ -1730,7 +1757,12 @@ const app = {
   },
 
   async dsDelete(id) {
-    if (!confirm('Delete this cloud connection?')) return;
+    if (!(await this.ask({
+      title: 'Delete cloud connection',
+      message: 'This removes the saved connection. Data already synced to the cloud database is not deleted.',
+      confirmLabel: 'Delete connection',
+      danger: true,
+    }))) return;
     try {
       await api('DELETE', `/data-sources/${id}`);
       toast('Connection removed', 'success');
@@ -1888,7 +1920,11 @@ const app = {
     try { await api('POST', '/budgets', { period: $('#bud-period').value, group_id: $('#bud-group').value || null, amount: $('#bud-amount').value, note: $('#bud-note').value }); toast('Budget added', 'success'); this.render('budgets'); }
     catch (e) { toast(e.message, 'error'); }
   },
-  async delBudget(id) { if (!confirm('Delete budget?')) return; await api('DELETE', '/budgets/' + id); this.render('budgets'); },
+  async delBudget(id) {
+    if (!(await this.ask({ title: 'Delete budget', message: 'Delete this budget line? The actual figures are not affected.', confirmLabel: 'Delete', danger: true }))) return;
+    try { await api('DELETE', '/budgets/' + id); toast('Budget deleted', 'success'); this.render('budgets'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
 
   async pageCurrencies() {
     const [rows, forexRates, glReport] = await Promise.all([
@@ -1943,12 +1979,30 @@ const app = {
     </div></div>`;
   },
   async addCurrency() { try { await api('POST', '/currencies', { code: $('#cur-code').value, name: $('#cur-name').value, symbol: $('#cur-symbol').value, rate: $('#cur-rate').value }); toast('Currency added', 'success'); this.render('currencies'); } catch(e) { toast(e.message,'error'); } },
-  async editCurrencyRate(id, rate) { const r = prompt('New exchange rate:', rate); if (r == null) return; await api('PUT', '/currencies/' + id, { rate: parseFloat(r) }); toast('Rate updated','success'); this.render('currencies'); },
-  async delCurrency(id) { if (!confirm('Delete currency?')) return; await api('DELETE','/currencies/'+id); this.render('currencies'); },
+  async editCurrencyRate(id, rate) {
+    const r = await this.ask({
+      title: 'Edit exchange rate',
+      message: 'The rate is how many base-currency units one unit of this currency is worth.',
+      confirmLabel: 'Save rate',
+      fields: [{ id: 'rate', label: 'Exchange rate', type: 'number', value: rate, step: '0.0001', min: 0, required: true }],
+    });
+    if (!r) return;
+    try { await api('PUT', '/currencies/' + id, { rate: r.rate }); toast('Exchange rate updated', 'success'); this.render('currencies'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
+  async delCurrency(id) {
+    if (!(await this.ask({ title: 'Delete currency', message: 'Delete this currency? Ledgers already using it keep their recorded balances.', confirmLabel: 'Delete', danger: true }))) return;
+    try { await api('DELETE', '/currencies/' + id); toast('Currency deleted', 'success'); this.render('currencies'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
 
   // Forex Rate Management
   async addForexRate() { try { await api('POST', '/forex/rates', { from_currency: $('#fx-from').value.toUpperCase(), to_currency: $('#fx-to').value.toUpperCase(), rate: parseFloat($('#fx-rate').value), date: $('#fx-date').value }); toast('Forex rate added', 'success'); this.render('currencies'); } catch(e) { toast(e.message,'error'); } },
-  async deleteForexRate(id) { if (!confirm('Delete forex rate?')) return; try { await api('DELETE', '/forex/rates/' + id); toast('Forex rate deleted', 'success'); this.render('currencies'); } catch(e) { toast(e.message,'error'); } },
+  async deleteForexRate(id) {
+    if (!(await this.ask({ title: 'Delete forex rate', message: 'Delete this daily rate? Past conversions keep the rate they were posted with.', confirmLabel: 'Delete', danger: true }))) return;
+    try { await api('DELETE', '/forex/rates/' + id); toast('Forex rate deleted', 'success'); this.render('currencies'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
 
   async pageBankRecon() {
     const [data, ledgers, position] = await Promise.all([
@@ -2003,17 +2057,40 @@ const app = {
       this.closeModal(); toast('Marked as reconciled','success'); this.render('bank-recon');
     } catch (e) { toast(e.message, 'error'); }
   },
-  async delBank(id) { if(!confirm('Delete line?'))return; await api('DELETE','/bank-recon/'+id); this.render('bank-recon'); },
-  async importBankCSV() { const csv = prompt('Paste CSV (header row + Date,Description,Amount):'); if(!csv)return; const r=await api('POST','/bank-recon/import',{csv,ledger_id:$('#bank-ledger').value||null}); toast(`Imported ${r.imported} lines`,'success'); this.render('bank-recon'); },
+  async delBank(id) {
+    if (!(await this.ask({ title: 'Delete bank line', message: 'Delete this statement line? The matching voucher is not affected.', confirmLabel: 'Delete line', danger: true }))) return;
+    try { await api('DELETE','/bank-recon/'+id); toast('Statement line deleted', 'success'); this.render('bank-recon'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
+  async importBankCSV() {
+    const r = await this.ask({
+      title: 'Import bank statement',
+      message: 'Paste CSV rows with a header row: Date, Description, Amount.',
+      confirmLabel: 'Import lines',
+      fields: [{ id: 'csv', label: 'CSV data', type: 'textarea', rows: 8, placeholder: 'Date,Description,Amount\n2026-12-01,Card settlement,1250.00', required: true }],
+    });
+    if (!r) return;
+    try {
+      const res = await api('POST','/bank-recon/import',{ csv: r.csv, ledger_id: $('#bank-ledger').value || null });
+      toast(`Imported ${res.imported} line(s)`, 'success');
+      this.render('bank-recon');
+    } catch (e) { toast(e.message, 'error'); }
+  },
 
   async autoMatchBank() {
-    const days = prompt('Date tolerance (days):', '2');
-    if (days === null) return;
-    const amt = prompt('Amount tolerance (0 for exact):', '0');
-    if (amt === null) return;
+    const r = await this.ask({
+      title: 'Auto-match statement lines',
+      message: 'Match unreconciled lines to vouchers by date and amount. Tighter tolerances give fewer, safer matches.',
+      confirmLabel: 'Run auto-match',
+      fields: [
+        { id: 'days', label: 'Date tolerance (days)', type: 'number', value: 2, min: 0 },
+        { id: 'amount', label: 'Amount tolerance (0 for exact)', type: 'number', value: 0, min: 0, step: '0.01' },
+      ],
+    });
+    if (!r) return;
     try {
-      const r = await api('POST', '/bank-recon/auto-match', { date_tolerance_days: parseInt(days) || 2, amount_tolerance: parseFloat(amt) || 0 });
-      toast(`Auto-matched ${r.matched} of ${r.total_unreconciled} transactions${r.ambiguous ? ` · ${r.ambiguous} ambiguous` : ''}${r.unmatched ? ` · ${r.unmatched} unmatched` : ''}`, 'success');
+      const res = await api('POST', '/bank-recon/auto-match', { date_tolerance_days: parseInt(r.days) || 2, amount_tolerance: parseFloat(r.amount) || 0 });
+      toast(`Auto-matched ${res.matched} of ${res.total_unreconciled} transactions${res.ambiguous ? ` · ${res.ambiguous} ambiguous` : ''}${res.unmatched ? ` · ${res.unmatched} unmatched` : ''}`, 'success');
       this.render('bank-recon');
     } catch (e) { toast(e.message, 'error'); }
   },
@@ -2220,9 +2297,9 @@ const app = {
   },
 
   async deleteWorksheet(id) {
-    if (!confirm('Delete this worksheet?')) return;
-    await api('DELETE', '/worksheets/' + id);
-    this.render('worksheets');
+    if (!(await this.ask({ title: 'Delete worksheet', message: 'Delete this worksheet and all of its cells? This cannot be undone.', confirmLabel: 'Delete worksheet', danger: true }))) return;
+    try { await api('DELETE', '/worksheets/' + id); toast('Worksheet deleted', 'success'); this.render('worksheets'); }
+    catch (e) { toast(e.message, 'error'); }
   },
 
   wsColName(i) { let s = ''; while (i >= 0) { s = String.fromCharCode(65 + (i % 26)) + s; i = Math.floor(i / 26) - 1; } return s; },
@@ -2317,16 +2394,22 @@ const app = {
     toast('CSV exported', 'success');
   },
 
-  wsImportCSV() {
-    const text = prompt('Paste CSV data (comma-separated, one row per line):');
-    if (!text) return;
+  async wsImportCSV() {
+    const r = await this.ask({
+      title: 'Paste CSV into worksheet',
+      message: 'Comma-separated, one row per line. Values fill from the top-left cell and overwrite existing cells.',
+      confirmLabel: 'Paste',
+      fields: [{ id: 'csv', label: 'CSV data', type: 'textarea', rows: 8, placeholder: 'Account,Debit,Credit\nSales,0,12000', required: true }],
+    });
+    if (!r) return;
+    const text = r.csv;
     const lines = text.split(/\r?\n/);
-    lines.forEach((line, r) => {
+    lines.forEach((line, row) => {
       const parts = line.match(/("([^"]|"")*"|[^,]+)/g) || [];
-      parts.forEach((p, c) => { if (c >= this.wsState.cols) return; const id = this.wsCellId(r, c); this.wsState.cells[id] = p.replace(/^"|"$/g,'').replace(/""/g,'"'); });
+      parts.forEach((p, c) => { if (c >= this.wsState.cols) return; const id = this.wsCellId(row, c); this.wsState.cells[id] = p.replace(/^"|"$/g,'').replace(/""/g,'"'); });
     });
     this.wsRender();
-    toast('CSV pasted', 'success');
+    toast('CSV pasted into worksheet', 'success');
   },
 
   // ========================================================================
@@ -2664,19 +2747,23 @@ const app = {
   },
 
   async restoreTrash(id) {
-    if (!confirm('Restore this snapshot? Current data will be replaced (and archived to Trash first).')) return;
+    if (!(await this.ask({
+      title: 'Restore snapshot',
+      message: 'Current data will be replaced by this snapshot. The current state is archived to Trash first, so this is reversible.',
+      confirmLabel: 'Restore snapshot',
+    }))) return;
     try { const r = await api('POST', '/system/trash/' + encodeURIComponent(id) + '/restore', {}); toast('Snapshot restored', 'success'); await this.loadCompanies(); this.render('system'); }
     catch (e) { toast(e.message, 'error'); }
   },
 
   async deleteTrashItem(id) {
-    if (!confirm('Permanently delete this snapshot? This cannot be undone.')) return;
+    if (!(await this.ask({ title: 'Delete snapshot', message: 'Permanently delete this snapshot? This cannot be undone.', confirmLabel: 'Delete permanently', danger: true }))) return;
     try { await api('DELETE', '/system/trash/' + encodeURIComponent(id)); toast('Snapshot deleted', 'success'); this.render('system'); }
     catch (e) { toast(e.message, 'error'); }
   },
 
   async emptyTrash() {
-    if (!confirm('Permanently delete ALL snapshots in Trash? This cannot be undone.')) return;
+    if (!(await this.ask({ title: 'Empty Trash', message: 'Permanently delete ALL snapshots in Trash? This cannot be undone.', confirmLabel: 'Empty Trash', danger: true }))) return;
     try { await api('POST', '/system/trash/empty', {}); toast('Trash emptied', 'success'); this.render('system'); }
     catch (e) { toast(e.message, 'error'); }
   },
@@ -2730,49 +2817,112 @@ const app = {
 
   saveCurrentAsTemplate() { toast('Fill a voucher in Create Voucher, then use "Save as Template" there', 'info'); this.goto('voucher-entry'); },
   async useTemplate(id) { toast('Template loaded — fill amounts and post', 'info'); this.goto('voucher-entry'); },
-  async delTemplate(id) { if (!confirm('Delete template?')) return; await api('DELETE', '/templates/' + id); this.render('pro-features'); },
+  async delTemplate(id) {
+    if (!(await this.ask({ title: 'Delete template', message: 'Delete this voucher template? Vouchers already created from it are not affected.', confirmLabel: 'Delete', danger: true }))) return;
+    try { await api('DELETE', '/templates/' + id); toast('Template deleted', 'success'); this.render('pro-features'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
   async runRecurring() { const r = await api('POST', '/recurring/run', {}); toast(r.created ? `Created ${r.created} voucher(s)` : 'No vouchers due', r.created ? 'success' : 'info'); },
   async addRecurringPrompt() {
     const templates = await api('GET', '/templates');
     if (!templates.length) return toast('Create a voucher template first', 'error');
-    const name = prompt('Recurring name:'); if (!name) return;
-    const tid = prompt('Template ID: ' + templates.map(t => t.id + '=' + t.name).join(', ')); if (!tid) return;
-    const freq = prompt('Frequency (weekly/monthly/quarterly/yearly):', 'monthly'); if (!freq) return;
-    const date = prompt('Next date (YYYY-MM-DD):', new Date().toISOString().slice(0, 10)); if (!date) return;
-    try { await api('POST', '/recurring', { name, template_id: Number(tid), frequency: freq, next_date: date }); toast('Recurring voucher added', 'success'); this.render('pro-features'); } catch (e) { toast(e.message, 'error'); }
+    const r = await this.ask({
+      title: 'New recurring voucher',
+      message: 'Creates a voucher from a saved template on a repeating schedule.',
+      confirmLabel: 'Create schedule',
+      fields: [
+        { id: 'name', label: 'Schedule name', placeholder: 'e.g. Monthly rent', required: true },
+        { id: 'template', label: 'Template', type: 'select', options: templates.map(t => ({ value: t.id, label: `${t.name} (${t.voucher_type_name || 'voucher'})` })) },
+        { id: 'frequency', label: 'Frequency', type: 'select', value: 'monthly', options: [
+          { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' },
+          { value: 'quarterly', label: 'Quarterly' }, { value: 'yearly', label: 'Yearly' },
+        ] },
+        { id: 'date', label: 'Next run date', type: 'date', value: new Date().toISOString().slice(0, 10), required: true },
+      ],
+    });
+    if (!r) return;
+    try { await api('POST', '/recurring', { name: r.name.trim(), template_id: Number(r.template), frequency: r.frequency, next_date: r.date }); toast('Recurring voucher added', 'success'); this.render('pro-features'); } catch (e) { toast(e.message, 'error'); }
   },
   async toggleRecurring(id, active) { await api('PUT', '/recurring/' + id, { active }); this.render('pro-features'); },
-  async delRecurring(id) { if (!confirm('Delete?')) return; await api('DELETE', '/recurring/' + id); this.render('pro-features'); },
-  lockPeriodPrompt() {
-    const from = prompt('From date (YYYY-MM-DD):'); if (!from) return;
-    const to = prompt('To date (YYYY-MM-DD):'); if (!to) return;
-    const note = prompt('Reason (optional):', '');
-    api('POST', '/period-locks', { from_date: from, to_date: to, note }).then(() => { toast('Period locked', 'success'); this.render('pro-features'); }).catch(e => toast(e.message, 'error'));
+  async delRecurring(id) {
+    if (!(await this.ask({ title: 'Delete recurring voucher', message: 'Delete this schedule? Vouchers it already created are kept.', confirmLabel: 'Delete', danger: true }))) return;
+    try { await api('DELETE', '/recurring/' + id); toast('Schedule deleted', 'success'); this.render('pro-features'); }
+    catch (e) { toast(e.message, 'error'); }
   },
-  async unlockPeriod(id) { if (!confirm('Unlock this period?')) return; await api('DELETE', '/period-locks/' + id); this.render('pro-features'); },
-  addCustomFieldPrompt() {
-    const entity = prompt('Entity (ledger/voucher):', 'ledger'); if (!entity) return;
-    const name = prompt('Field name:'); if (!name) return;
-    api('POST', '/custom-fields', { entity, name, type: 'text' }).then(() => { toast('Custom field added', 'success'); this.render('pro-features'); }).catch(e => toast(e.message, 'error'));
+  async lockPeriodPrompt() {
+    const r = await this.ask({
+      title: 'Lock a period',
+      message: 'Vouchers dated inside a locked period cannot be added, edited or cancelled until it is unlocked.',
+      confirmLabel: 'Lock period',
+      fields: [
+        { id: 'from', label: 'From date', type: 'date', required: true },
+        { id: 'to', label: 'To date', type: 'date', required: true },
+        { id: 'note', label: 'Reason (optional)', placeholder: 'e.g. Filed GST return' },
+      ],
+    });
+    if (!r) return;
+    try { await api('POST', '/period-locks', { from_date: r.from, to_date: r.to, note: r.note }); toast('Period locked', 'success'); this.render('pro-features'); }
+    catch (e) { toast(e.message, 'error'); }
   },
-  async delField(id) { if (!confirm('Delete field?')) return; await api('DELETE', '/custom-fields/' + id); this.render('pro-features'); },
-  addNotePrompt() {
-    const title = prompt('Note title:'); if (!title) return;
-    const body = prompt('Note text:', '');
-    api('POST', '/notes', { title, body }).then(() => { toast('Note added', 'success'); this.render('pro-features'); }).catch(e => toast(e.message, 'error'));
+  async unlockPeriod(id) {
+    if (!(await this.ask({ title: 'Unlock period', message: 'Unlock this period so vouchers can be edited again?', confirmLabel: 'Unlock' }))) return;
+    try { await api('DELETE', '/period-locks/' + id); toast('Period unlocked', 'success'); this.render('pro-features'); }
+    catch (e) { toast(e.message, 'error'); }
   },
-  async delNote(id) { await api('DELETE', '/notes/' + id); this.render('pro-features'); },
+  async addCustomFieldPrompt() {
+    const r = await this.ask({
+      title: 'Add custom field',
+      message: 'Custom fields add your own attributes to ledgers or vouchers.',
+      confirmLabel: 'Add field',
+      fields: [
+        { id: 'entity', label: 'Applies to', type: 'select', value: 'ledger', options: [{ value: 'ledger', label: 'Ledger' }, { value: 'voucher', label: 'Voucher' }] },
+        { id: 'name', label: 'Field name', placeholder: 'e.g. GSTIN, Cost code', required: true },
+      ],
+    });
+    if (!r) return;
+    try { await api('POST', '/custom-fields', { entity: r.entity, name: r.name.trim(), type: 'text' }); toast('Custom field added', 'success'); this.render('pro-features'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
+  async delField(id) {
+    if (!(await this.ask({ title: 'Delete custom field', message: 'Values already stored for this field are removed from the records. This cannot be undone.', confirmLabel: 'Delete field', danger: true }))) return;
+    try { await api('DELETE', '/custom-fields/' + id); toast('Custom field deleted', 'success'); this.render('pro-features'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
+  async addNotePrompt() {
+    const r = await this.ask({
+      title: 'New note',
+      confirmLabel: 'Save note',
+      fields: [
+        { id: 'title', label: 'Title', required: true },
+        { id: 'body', label: 'Note', type: 'textarea', rows: 4 },
+      ],
+    });
+    if (!r) return;
+    try { await api('POST', '/notes', { title: r.title.trim(), body: r.body }); toast('Note added', 'success'); this.render('pro-features'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
+  async delNote(id) {
+    if (!(await this.ask({ title: 'Delete note', message: 'Delete this note? This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return;
+    try { await api('DELETE', '/notes/' + id); toast('Note deleted', 'success'); this.render('pro-features'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
   exportCSV(type) { window.location.href = `/api/export/${type}`; },
   async downloadBackup() {
     try { const b = await api('GET', '/backup'); const blob = new Blob([b.data], { type: 'application/octet-stream' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `nexhigh-backup-${new Date().toISOString().slice(0,10)}.enc`; a.click(); toast('Backup downloaded', 'success'); }
     catch (e) { toast(e.message, 'error'); }
   },
   async saveVoucherAsTemplate() {
-    const name = prompt('Template name:'); if (!name) return;
+    const r = await this.ask({
+      title: 'Save as template',
+      message: 'Saves the current voucher lines as a reusable template.',
+      confirmLabel: 'Save template',
+      fields: [{ id: 'name', label: 'Template name', placeholder: 'e.g. Monthly rent', required: true }],
+    });
+    if (!r) return;
     const vtId = $('#ve-vtype') ? $('#ve-vtype').value : null;
     const narration = $('#ve-narration') ? $('#ve-narration').value : '';
     const entries = state.entries.filter(e => e.ledger_id).map(e => ({ ledger_id: e.ledger_id, particulars: e.particulars, debit_amount: e.debit, credit_amount: e.credit }));
-    try { await api('POST', '/templates', { name, voucher_type_id: vtId, narration, entries }); toast('Template saved', 'success'); } catch (e) { toast(e.message, 'error'); }
+    try { await api('POST', '/templates', { name: r.name.trim(), voucher_type_id: vtId, narration, entries }); toast('Template saved', 'success'); } catch (e) { toast(e.message, 'error'); }
   },
 
   async pageSecurityAlerts() {
@@ -2833,7 +2983,7 @@ const app = {
     } catch (e) { toast(e.message, 'error'); }
   },
   async unlockAccount(id) {
-    if (!confirm('Unlock this account and clear its failed attempts?')) return;
+    if (!(await this.ask({ title: 'Unlock account', message: 'Unlock this account now and clear its failed sign-in attempts?', confirmLabel: 'Unlock' }))) return;
     try { const r = await api('POST', `/security/paused-accounts/${id}/unlock`, {}); toast(`${r.username} unlocked`, 'success'); this.render('security-alerts'); }
     catch (e) { toast(e.message, 'error'); }
   },
@@ -2970,7 +3120,7 @@ const app = {
   },
 
   async deleteGroup(id) {
-    if (!confirm('Delete this group?')) return;
+    if (!(await this.ask({ title: 'Delete account group', message: 'Delete this group? Groups that still have ledgers or sub-groups cannot be deleted.', confirmLabel: 'Delete group', danger: true }))) return;
     try {
       await api('DELETE', `/groups/${id}`);
       toast('Group deleted', 'success');
@@ -3117,7 +3267,7 @@ const app = {
   },
 
   async deleteLedger(id) {
-    if (!confirm('Delete this ledger?')) return;
+    if (!(await this.ask({ title: 'Delete ledger', message: 'Delete this ledger? Ledgers with posted vouchers cannot be deleted.', confirmLabel: 'Delete ledger', danger: true }))) return;
     try {
       await api('DELETE', `/ledgers/${id}`);
       toast('Ledger deleted', 'success');
@@ -3316,19 +3466,33 @@ const app = {
     try {
       let path = `/orders/${id}/${action}`, body = {};
       if (action === 'payment') {
-        const amount = prompt('Payment amount:'); if (amount == null) return;
         const ledgers = state.ledgers.length ? state.ledgers : await api('GET', `/companies/${state.companyId}/ledgers`);
         const cash = ledgers.filter(l => /cash|bank/i.test(`${l.name} ${l.group_name || ''}`));
-        const ledger = prompt(`Payment ledger ID (${cash.map(x => `${x.id}: ${x.name}`).join(', ')}):`, String(cash[0]?.id || ''));
-        if (!ledger) return;
-        body = { amount: Number(amount), payment_ledger_id: Number(ledger), idempotency_key: crypto.randomUUID() };
+        const r = await this.ask({
+          title: 'Record payment',
+          message: 'Posts a receipt against this order invoice.',
+          confirmLabel: 'Post receipt',
+          fields: [
+            { id: 'amount', label: 'Payment amount', type: 'number', min: 0, step: '0.01', required: true },
+            { id: 'ledger', label: 'Received in', type: 'select', options: cash.map(x => ({ value: x.id, label: x.name })), help: cash.length ? '' : 'No cash or bank ledgers found — create one first.' },
+          ],
+        });
+        if (!r) return;
+        body = { amount: Number(r.amount), payment_ledger_id: Number(r.ledger), idempotency_key: crypto.randomUUID() };
         path = `/orders/${id}/payments`;
       }
       if (action === 'return') {
         const order = await api('GET', `/orders/${id}`);
         const line = order.lines.find(x => x.qty_dispatched > x.qty_returned); if (!line) return toast('No dispatched quantity is available to return', 'error');
-        const qty = prompt(`Return quantity for ${line.stock_item_name} (available ${line.qty_dispatched - line.qty_returned}):`); if (qty == null) return;
-        body = { order_line_id: line.id, qty: Number(qty), idempotency_key: crypto.randomUUID() };
+        const available = line.qty_dispatched - line.qty_returned;
+        const r = await this.ask({
+          title: 'Record return',
+          message: `Credit note for ${line.stock_item_name}. ${available} unit(s) are available to return.`,
+          confirmLabel: 'Post credit note',
+          fields: [{ id: 'qty', label: 'Return quantity', type: 'number', min: 0, step: '0.01', required: true }],
+        });
+        if (!r) return;
+        body = { order_line_id: line.id, qty: Number(r.qty), idempotency_key: crypto.randomUUID() };
       }
       if (action === 'dispatch') {
         const order = await api('GET', `/orders/${id}`);
@@ -3587,7 +3751,7 @@ const app = {
   },
 
   async deleteBatch(id) {
-    if (!confirm('Delete this batch record?')) return;
+    if (!(await this.ask({ title: 'Delete batch', message: 'Delete this batch record? Stock quantities in this batch are removed with it.', confirmLabel: 'Delete batch', danger: true }))) return;
     try { await api('DELETE', `/batches/${id}`); toast('Batch deleted', 'success'); this.goto('stock-batches'); }
     catch (err) { toast(err.message, 'error'); }
   },
@@ -3612,11 +3776,18 @@ const app = {
     $('#pageBody').innerHTML = html;
   },
   async createUnit() {
-    const name = prompt('Unit name (e.g. Nos):');
-    if (!name) return;
-    const sym = prompt('Symbol (e.g. Nos):', name);
+    const r = await this.ask({
+      title: 'Create unit',
+      message: 'A unit of measure, such as Nos, Kg or Metres.',
+      confirmLabel: 'Create unit',
+      fields: [
+        { id: 'name', label: 'Unit name', placeholder: 'e.g. Numbers', required: true },
+        { id: 'symbol', label: 'Symbol', placeholder: 'e.g. Nos' },
+      ],
+    });
+    if (!r) return;
     try {
-      await api('POST', '/units', { company_id: state.companyId, name, symbol: sym });
+      await api('POST', '/units', { company_id: state.companyId, name: r.name.trim(), symbol: r.symbol.trim() || r.name.trim() });
       toast('Unit created', 'success');
       this.goto('stock-units');
     } catch (e) { toast(e.message, 'error'); }
@@ -3641,11 +3812,18 @@ const app = {
     $('#pageBody').innerHTML = html;
   },
   async createGodown() {
-    const name = prompt('Godown name:');
-    if (!name) return;
-    const addr = prompt('Address:', '');
+    const r = await this.ask({
+      title: 'Create godown',
+      message: 'A storage location for stock batches.',
+      confirmLabel: 'Create godown',
+      fields: [
+        { id: 'name', label: 'Godown name', placeholder: 'e.g. Main warehouse', required: true },
+        { id: 'address', label: 'Address (optional)' },
+      ],
+    });
+    if (!r) return;
     try {
-      await api('POST', '/godowns', { company_id: state.companyId, name, address: addr });
+      await api('POST', '/godowns', { company_id: state.companyId, name: r.name.trim(), address: r.address.trim() });
       toast('Godown created', 'success');
       this.goto('stock-godowns');
     } catch (e) { toast(e.message, 'error'); }
@@ -3670,10 +3848,15 @@ const app = {
     $('#pageBody').innerHTML = html;
   },
   async createStockGroup() {
-    const name = prompt('Stock group name:');
-    if (!name) return;
+    const r = await this.ask({
+      title: 'Create stock group',
+      message: 'Group related stock items, such as Fabrics or Accessories.',
+      confirmLabel: 'Create group',
+      fields: [{ id: 'name', label: 'Group name', required: true }],
+    });
+    if (!r) return;
     try {
-      await api('POST', '/stock-groups', { company_id: state.companyId, name });
+      await api('POST', '/stock-groups', { company_id: state.companyId, name: r.name.trim() });
       toast('Stock group created', 'success');
       this.goto('stock-groups');
     } catch (e) { toast(e.message, 'error'); }
@@ -3698,10 +3881,15 @@ const app = {
     $('#pageBody').innerHTML = html;
   },
   async createCostCenter() {
-    const name = prompt('Cost center name:');
-    if (!name) return;
+    const r = await this.ask({
+      title: 'Create cost center',
+      message: 'Track income and expenses for a department, project or location.',
+      confirmLabel: 'Create cost center',
+      fields: [{ id: 'name', label: 'Cost center name', required: true }],
+    });
+    if (!r) return;
     try {
-      await api('POST', '/cost-centers', { company_id: state.companyId, name });
+      await api('POST', '/cost-centers', { company_id: state.companyId, name: r.name.trim() });
       toast('Cost center created', 'success');
       this.goto('cost-centers');
     } catch (e) { toast(e.message, 'error'); }
@@ -3742,7 +3930,7 @@ const app = {
   },
 
   async costCategoryDelete(id) {
-    if (!confirm('Delete this cost category?')) return;
+    if (!(await this.ask({ title: 'Delete cost category', message: 'Delete this cost category? Cost centers using it keep their names.', confirmLabel: 'Delete category', danger: true }))) return;
     try {
       await api('DELETE', `/cost-categories/${id}`);
       toast('Cost category deleted', 'success');
@@ -4156,7 +4344,7 @@ const app = {
   },
 
   async cancelVoucher(id) {
-    if (!confirm('Cancel this voucher?')) return;
+    if (!(await this.ask({ title: 'Cancel voucher', message: 'Cancel this voucher? It will be removed from the books and will no longer appear in reports.', confirmLabel: 'Cancel voucher', danger: true }))) return;
     try {
       await api('DELETE', `/vouchers/${id}`);
       toast('Voucher cancelled', 'success');
@@ -4219,12 +4407,20 @@ const app = {
     } catch (e) { toast(e.message, 'error'); }
   },
   async depreciateAsset(id) {
-    const period = prompt('Depreciation period (YYYY-MM):', new Date().toISOString().slice(0, 7));
-    if (!period) return;
-    try { const r = await api('POST', `/assets/${id}/depreciate`, { period }); toast(`Depreciation ${money(r.amount)} posted${r.voucher ? ' — ' + r.voucher.voucher_number : ''}`, 'success'); this.render('assets'); }
+    const r = await this.ask({
+      title: 'Post depreciation',
+      message: 'Depreciation for the chosen month is posted to the asset register and as a voucher.',
+      confirmLabel: 'Post depreciation',
+      fields: [{ id: 'period', label: 'Period', type: 'month', value: new Date().toISOString().slice(0, 7), required: true }],
+    });
+    if (!r) return;
+    try { const res = await api('POST', `/assets/${id}/depreciate`, { period: r.period }); toast(`Depreciation ${money(res.amount)} posted${res.voucher ? ' — ' + res.voucher.voucher_number : ''}`, 'success'); this.render('assets'); }
     catch (e) { toast(e.message, 'error'); }
   },
-  async delAsset(id) { if (!confirm('Delete this asset?')) return; try { await api('DELETE', '/assets/' + id); toast('Asset deleted', 'success'); this.render('assets'); } catch (e) { toast(e.message, 'error'); } },
+  async delAsset(id) {
+    if (!(await this.ask({ title: 'Delete asset', message: 'Delete this asset and its depreciation history? This cannot be undone.', confirmLabel: 'Delete asset', danger: true }))) return;
+    try { await api('DELETE', '/assets/' + id); toast('Asset deleted', 'success'); this.render('assets'); } catch (e) { toast(e.message, 'error'); }
+  },
 
   async pagePayroll() {
     const period = new Date().toISOString().slice(0, 7);
@@ -4307,14 +4503,29 @@ const app = {
       $('#modal').style.display = 'none'; toast(id ? 'Employee updated' : 'Employee added', 'success'); this.render('payroll'); }
     catch (e) { toast(e.message, 'error'); }
   },
-  async delEmployee(id) { if (!confirm('Delete employee?')) return; await api('DELETE', '/employees/' + id); this.render('payroll'); },
+  async delEmployee(id) {
+    if (!(await this.ask({ title: 'Delete employee', message: 'Delete this employee? Their payslips are kept in the register.', confirmLabel: 'Delete employee', danger: true }))) return;
+    try { await api('DELETE', '/employees/' + id); toast('Employee deleted', 'success'); this.render('payroll'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
   async runPayroll(period) {
-    const pf = prompt('PF % (India 12):', '12'); if (pf == null) return;
-    const esi = prompt('ESI %:', '1.75'); if (esi == null) return;
-    const tax = prompt('TDS/Tax %:', '0'); if (tax == null) return;
-    const allow = prompt('Allowances %:', '0'); if (allow == null) return;
-    try { const r = await api('POST', '/payroll/run', { period, pf_rate: pf, esi_rate: esi, tax_rate: tax, allowance_rate: allow });
-      toast(`${r.created} payslip(s) created`, 'success'); this.render('payroll'); } catch (e) { toast(e.message, 'error'); }
+    const r = await this.ask({
+      title: `Run payroll — ${period}`,
+      message: 'Creates a payslip for every employee for this period. Rates default to Indian statutory values; adjust them if your policy differs.',
+      confirmLabel: 'Run payroll',
+      fields: [
+        { id: 'pf', label: 'PF %', type: 'number', value: 12, min: 0, step: '0.01' },
+        { id: 'esi', label: 'ESI %', type: 'number', value: 1.75, min: 0, step: '0.01' },
+        { id: 'tax', label: 'TDS / Tax %', type: 'number', value: 0, min: 0, step: '0.01' },
+        { id: 'allow', label: 'Allowances %', type: 'number', value: 0, min: 0, step: '0.01' },
+      ],
+    });
+    if (!r) return;
+    try {
+      const res = await api('POST', '/payroll/run', { period, pf_rate: r.pf, esi_rate: r.esi, tax_rate: r.tax, allowance_rate: r.allow });
+      toast(`${res.created} payslip(s) created`, 'success');
+      this.render('payroll');
+    } catch (e) { toast(e.message, 'error'); }
   },
   async postPayroll(id) { try { const r = await api('POST', `/payroll/${id}/post`); toast('Posted ' + r.voucher.voucher_number, 'success'); this.render('payroll'); } catch (e) { toast(e.message, 'error'); } },
   async printPayslip(id) {
@@ -4477,7 +4688,11 @@ const app = {
     $('#modal').style.display = 'flex';
   },
   async payEMI(id) { try { const r = await api('POST', `/loans/${id}/pay`); toast(`EMI #${r.installment} paid${r.voucher ? ' — ' + r.voucher.voucher_number : ''}`, 'success'); this.render('loans'); } catch (e) { toast(e.message, 'error'); } },
-  async delLoan(id) { if (!confirm('Delete this loan and its schedule?')) return; await api('DELETE', '/loans/' + id); this.render('loans'); },
+  async delLoan(id) {
+    if (!(await this.ask({ title: 'Delete loan', message: 'Delete this loan and its EMI schedule? Posted repayment vouchers are not affected.', confirmLabel: 'Delete loan', danger: true }))) return;
+    try { await api('DELETE', '/loans/' + id); toast('Loan deleted', 'success'); this.render('loans'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
 
   async pageCheques() {
     const list = await api('GET', '/cheques');
@@ -4509,7 +4724,11 @@ const app = {
     catch (e) { toast(e.message, 'error'); }
   },
   async setChequeStatus(id, status) { try { await api('PUT', '/cheques/' + id, { status }); toast('Status updated', 'success'); } catch (e) { toast(e.message, 'error'); } },
-  async delCheque(id) { if (!confirm('Delete cheque?')) return; await api('DELETE', '/cheques/' + id); this.render('cheques'); },
+  async delCheque(id) {
+    if (!(await this.ask({ title: 'Delete cheque', message: 'Delete this cheque from the register? This cannot be undone.', confirmLabel: 'Delete cheque', danger: true }))) return;
+    try { await api('DELETE', '/cheques/' + id); toast('Cheque deleted', 'success'); this.render('cheques'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
 
   async pagePartyStatement() {
     const ledgers = state.ledgers.length ? state.ledgers : await api('GET', `/companies/${state.companyId}/ledgers`);
@@ -4629,7 +4848,11 @@ const app = {
   async carryForward() {
     const name = $('#fis-name').value.trim();
     if (!name) return toast('Enter a company name', 'error');
-    if (!confirm(`Create "${name}" with carried-forward balances?`)) return;
+    if (!(await this.ask({
+      title: 'Create next year books',
+      message: `Create "${name}" as a new company with carried-forward opening balances? The current company is left untouched.`,
+      confirmLabel: 'Create company',
+    }))) return;
     try {
       const r = await api('POST', '/fiscal/carry-forward', { name });
       toast(`Next year books created: ${r.name}`, 'success');
@@ -4639,6 +4862,115 @@ const app = {
   },
 
   closeModal() { const m = $('#modal'); if (m) m.style.display = 'none'; },
+
+  /**
+   * Shared modal dialog for confirmations and small data-entry prompts.
+   * Resolves with an object of field values on confirm, or null on cancel.
+   * Replaces window.confirm()/prompt(), which are unstyled, blocking, and
+   * give no context about the record being changed.
+   *
+   * ask({ title, message, confirmLabel, cancelLabel, danger, icon, fields })
+   * field: { id, label, type, value, placeholder, help, options, required, rows }
+   */
+  ask(opts = {}) {
+    const o = { title: 'Confirm', message: '', confirmLabel: 'Confirm', cancelLabel: 'Cancel', danger: false, icon: '', fields: [], ...opts };
+    const overlay = $('#askModal');
+    const head = $('#askHead');
+    const msg = $('#askMessage');
+    const fieldsBox = $('#askFields');
+    const err = $('#askError');
+    const okBtn = $('#askConfirm');
+    const cancelBtn = $('#askCancel');
+    const bg = $('#askBg');
+
+    $('#askTitle').innerHTML = (o.icon ? `<svg class="icon" aria-hidden="true"><use href="#${o.icon}"></use></svg>` : '') + esc(o.title);
+    head.classList.toggle('dialog-head-danger', !!o.danger);
+    msg.textContent = o.message || '';
+    msg.style.display = o.message ? '' : 'none';
+    msg.classList.toggle('lead-danger', !!o.danger);
+    err.style.display = 'none'; err.textContent = '';
+    okBtn.textContent = o.confirmLabel;
+    okBtn.className = 'btn ' + (o.danger ? 'danger' : 'solid');
+    cancelBtn.textContent = o.cancelLabel;
+
+    fieldsBox.innerHTML = o.fields.map((f, i) => {
+      const id = `askf-${i}`;
+      const attrs = `id="${id}" data-field="${i}" class="input"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ''}`;
+      let control;
+      if (f.type === 'select') {
+        control = `<select ${attrs}>${(f.options || []).map(op => `<option value="${esc(op.value)}"${String(op.value) === String(f.value ?? '') ? ' selected' : ''}>${esc(op.label)}</option>`).join('')}</select>`;
+      } else if (f.type === 'textarea') {
+        control = `<textarea ${attrs} rows="${f.rows || 4}">${esc(f.value ?? '')}</textarea>`;
+      } else {
+        control = `<input ${attrs} type="${f.type || 'text'}" value="${esc(f.value ?? '')}"${f.min != null ? ` min="${f.min}"` : ''}${f.step ? ` step="${f.step}"` : ''}>`;
+      }
+      return `<div class="field"><label for="${id}">${esc(f.label)}</label>${control}${f.help ? `<small class="hint">${esc(f.help)}</small>` : ''}</div>`;
+    }).join('');
+
+    const prevFocus = document.activeElement;
+    overlay.style.display = 'flex';
+
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (result) => {
+        if (done) return;
+        done = true;
+        overlay.style.display = 'none';
+        document.removeEventListener('keydown', onKey, true);
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+        bg.onclick = null;
+        if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (_) {} }
+        resolve(result);
+      };
+      const submit = () => {
+        const values = {};
+        const inputs = Array.from(fieldsBox.querySelectorAll('[data-field]'));
+        for (let i = 0; i < inputs.length; i++) {
+          const input = inputs[i];
+          const spec = o.fields[i];
+          const raw = input.value;
+          if (spec.required && !String(raw).trim()) {
+            err.textContent = `${spec.label} is required.`;
+            err.style.display = 'block';
+            input.focus();
+            return;
+          }
+          values[spec.id] = spec.type === 'number' && raw !== '' ? Number(raw) : raw;
+        }
+        finish(values);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); return; }
+        if (e.key === 'Enter' && !e.shiftKey && e.target.matches && e.target.matches('input, select')) {
+          e.preventDefault(); e.stopPropagation(); submit(); return;
+        }
+        if (e.key !== 'Tab') return;
+        // Keep focus inside the dialog.
+        const focusables = Array.from(overlay.querySelectorAll('button, input, select, textarea')).filter(x => !x.disabled);
+        if (!focusables.length) return;
+        const first = focusables[0], last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      };
+      document.addEventListener('keydown', onKey, true);
+      okBtn.onclick = submit;
+      cancelBtn.onclick = () => finish(null);
+      bg.onclick = () => finish(null);
+      const firstField = fieldsBox.querySelector('input, select, textarea');
+      setTimeout(() => {
+        if (firstField) { firstField.focus(); if (firstField.tagName === 'INPUT' && firstField.type === 'text') firstField.select(); }
+        else if (o.danger) cancelBtn.focus();
+        else okBtn.focus();
+      }, 0);
+    });
+  },
+
+  // Convenience wrapper for destructive confirmations.
+  confirmAction(message, opts = {}) {
+    return this.ask({ title: 'Confirm', message, confirmLabel: 'Confirm', danger: true, ...opts });
+  },
+
   showHint(text) { toast(text || 'Country-specific task', 'info'); },
 
   async pagePersonalized() {
@@ -5026,14 +5358,21 @@ const app = {
   },
   openLedgerReport(id) { state.ledgerReportId = id; this.goto('ledger-report'); },
   async importLedgersCSV() {
-    const csv = prompt('Paste CSV (header optional):\nname,opening_balance,opening_type');
-    if (!csv) return;
-    const groups = state.ledgers.length ? await api('GET', `/companies/${state.companyId}/groups`) : [];
-    const gid = groups.length ? String(groups[0].id) : '';
-    if (!gid) return toast('Create an account group first', 'error');
+    const groups = await api('GET', `/companies/${state.companyId}/groups`);
+    if (!groups.length) return toast('Create an account group first', 'error');
+    const r = await this.ask({
+      title: 'Import ledgers from CSV',
+      message: 'One ledger per line. The header row is optional.',
+      confirmLabel: 'Import ledgers',
+      fields: [
+        { id: 'group', label: 'Add imported ledgers to group', type: 'select', options: groups.map(g => ({ value: g.id, label: g.name })) },
+        { id: 'csv', label: 'CSV data', type: 'textarea', rows: 8, placeholder: 'name,opening_balance,opening_type\nOffice Rent,12000,Dr', required: true, help: 'opening_type is Dr or Cr. Leave opening_balance empty for zero.' },
+      ],
+    });
+    if (!r) return;
     try {
-      const r = await api('POST', '/ledgers/import', { csv, group_id: gid });
-      toast(`Imported ${r.imported} ledger(s)${r.errors.length ? ' — ' + r.errors.length + ' skipped' : ''}`, 'success');
+      const res = await api('POST', '/ledgers/import', { csv: r.csv, group_id: Number(r.group) });
+      toast(`Imported ${res.imported} ledger(s)${res.errors.length ? ' — ' + res.errors.length + ' skipped' : ''}`, 'success');
       this.render('ledgers');
     } catch (e) { toast(e.message, 'error'); }
   },
@@ -5471,7 +5810,11 @@ const app = {
     } catch (e) { toast(e.message, 'error'); }
   },
   
-  async deleteBOM(id) { if (!confirm('Delete this BOM?')) return; try { await api('DELETE', '/bom/' + id); toast('BOM deleted', 'success'); this.render('bom'); } catch (e) { toast(e.message, 'error'); } },
+  async deleteBOM(id) {
+    if (!(await this.ask({ title: 'Delete bill of materials', message: 'Delete this BOM? Production orders already created from it are kept.', confirmLabel: 'Delete BOM', danger: true }))) return;
+    try { await api('DELETE', '/bom/' + id); toast('BOM deleted', 'success'); this.render('bom'); }
+    catch (e) { toast(e.message, 'error'); }
+  },
   
   // Production Orders
   async pageProductionOrders() {
