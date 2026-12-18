@@ -4,20 +4,21 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Sign in to your NexHigh Accounts workspace.">
-  <title>NexHigh Accounts — Sign In</title>
-  <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">  <link rel="stylesheet" href="css/auth.css?v=27">
+  <title>Sign in — NexHigh Accounts</title>
+  <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">
+  <link rel="stylesheet" href="css/auth.css?v=28">
 </head>
 <body>
   <main class="auth-wrap">
     <div class="auth-card">
       <div class="auth-brand">
         <div class="brand-lockup"><img class="logo-icon" src="/img/logo.svg?v=8" alt="NexHigh Accounts">
-          <span class="brand-lock-text"><span class="logo-wordmark">NexHigh <b>Accounts</b></span><span class="brand-tag">Choose Your Account</span></span>
+          <span class="brand-lock-text"><span class="logo-wordmark">NexHigh <b>Accounts</b></span><span class="brand-tag">Sign in to your workspace</span></span>
         </div>
       </div>
 
       <div class="auth-body">
-        <h1 class="auth-title">Sign In</h1>
+        <h1 class="auth-title">Sign in</h1>
         <p class="auth-sub">Enter your username and password to access the books.</p>
 
         <form id="signinForm">
@@ -25,7 +26,7 @@
           <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
           <div class="field">
             <label class="field-label" for="username">Username</label>
-            <input type="text" id="username" class="field-input" placeholder="Enter your username" autocomplete="username" required>
+            <input type="text" id="username" class="field-input" placeholder="Enter your username" autocomplete="username" autofocus required>
           </div>
           <div class="field">
             <label class="field-label" for="password">Password</label>
@@ -33,9 +34,9 @@
           </div>
           <div class="field-actions">
             <button type="button" class="btn btn-secondary" onclick="window.location.href='/'">Back</button>
-            <button type="submit" class="btn btn-primary" id="signinBtn">Sign In</button>
+            <button type="submit" class="btn btn-primary" id="signinBtn">Sign in</button>
           </div>
-          <div id="authError" class="auth-error" style="display:none"></div>
+          <div id="authError" class="auth-error" role="alert" aria-live="assertive" style="display:none"></div>
         </form>
 
         <div class="auth-footer">

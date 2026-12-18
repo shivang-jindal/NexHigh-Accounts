@@ -31,7 +31,7 @@ function startPauseCountdown(seconds) {
     signinBtn.textContent = `Paused — ${m}:${String(s).padStart(2, '0')}`;
     if (left <= 0) {
       signinBtn.disabled = false;
-      signinBtn.textContent = 'Sign In';
+      signinBtn.textContent = 'Sign in';
       hideError();
       return;
     }
@@ -67,7 +67,7 @@ signinForm.addEventListener('submit', async (e) => {
   if (!username || !password) return showError('Please enter username and password');
 
   signinBtn.disabled = true;
-  signinBtn.textContent = 'Signing in...';
+  signinBtn.textContent = 'Signing in…';
   let pausedNow = false;
 
   try {
@@ -103,7 +103,7 @@ signinForm.addEventListener('submit', async (e) => {
   } finally {
     if (!pausedNow) {
       signinBtn.disabled = false;
-      signinBtn.textContent = 'Sign In';
+      signinBtn.textContent = 'Sign in';
     }
   }
 });

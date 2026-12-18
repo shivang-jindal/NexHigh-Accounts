@@ -5,19 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Unlock your encrypted NexHigh Accounts books with your master password.">
   <title>NexHigh Accounts — Unlock</title>
-  <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">  <link rel="stylesheet" href="css/auth.css?v=27">
+  <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=8">
+  <link rel="stylesheet" href="css/auth.css?v=28">
 </head>
 <body>
   <main class="auth-wrap">
     <div class="auth-card">
       <div class="auth-brand">
         <div class="brand-lockup"><img class="logo-icon" src="/img/logo.svg?v=8" alt="NexHigh Accounts">
-          <span class="brand-lock-text"><span class="logo-wordmark">NexHigh <b>Accounts</b></span><span class="brand-tag">Secure Accounting Software</span></span>
+          <span class="brand-lock-text"><span class="logo-wordmark">NexHigh <b>Accounts</b></span><span class="brand-tag">Encrypted accounting workspace</span></span>
         </div>
       </div>
 
       <div class="auth-body">
-        <h1 class="auth-title">Unlock Your Books</h1>
+        <h1 class="auth-title">Unlock your books</h1>
         <p class="auth-sub">Your accounting records are encrypted at rest. Enter your master password to decrypt them and get back to work.</p>
 
         <form id="unlockForm">
@@ -27,18 +28,18 @@
             <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
           </div>
           <div class="field">
-            <label class="field-label" for="password">Master Password</label>
-            <input type="password" id="password" class="field-input" placeholder="Enter your password" autocomplete="current-password" required>
+            <label class="field-label" for="password">Master password</label>
+            <input type="password" id="password" class="field-input" placeholder="Enter your master password" autocomplete="current-password" autofocus required>
           </div>
           <div class="field-actions">
-            <button type="button" class="btn btn-secondary" onclick="location.reload()">Reset</button>
-            <button type="submit" class="btn btn-primary" id="unlockBtn">Unlock &amp; Open</button>
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('password').value='';document.getElementById('password').focus()">Clear</button>
+            <button type="submit" class="btn btn-primary" id="unlockBtn">Unlock &amp; open</button>
           </div>
-          <div id="authError" class="auth-error" style="display:none"></div>
+          <div id="authError" class="auth-error" role="alert" aria-live="assertive" style="display:none"></div>
         </form>
 
         <div class="auth-footer">
-          <p>Unlock uses your own master password; it never becomes an admin login. On first install you create a separate administrator. Data is never stored in plaintext on disk.</p>
+          <p>The master password only unlocks encryption; it is never used as an admin login. On first install you create a separate administrator. Data is never stored in plaintext on disk.</p>
         </div>
       </div>
     </div>

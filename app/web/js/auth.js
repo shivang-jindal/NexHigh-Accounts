@@ -44,7 +44,7 @@ unlockForm.addEventListener('submit', async (e) => {
   if (!password) return showError('Please enter your master password');
 
   unlockBtn.disabled = true;
-  unlockBtn.textContent = 'Unlocking...';
+  unlockBtn.textContent = 'Unlocking…';
 
   try {
     const res = await fetch(`${API}/auth/unlock`, {
@@ -68,7 +68,7 @@ unlockForm.addEventListener('submit', async (e) => {
     showError(err.message);
   } finally {
     unlockBtn.disabled = false;
-    unlockBtn.textContent = 'Unlock & Open';
+    unlockBtn.textContent = 'Unlock & open';
     fetchCsrf(); // rotate CSRF on next load
   }
 });
