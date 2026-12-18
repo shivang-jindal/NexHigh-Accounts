@@ -269,7 +269,7 @@ const app = {
     this.applyTheme(theme);
 
     $('#btnNewCompany').addEventListener('click', () => this.createCompany());
-    $('#btnRefresh').addEventListener('click', () => this.render(this.route));
+    $('#btnRefresh').addEventListener('click', () => this.render(state.route || 'dashboard'));
 
     // Command palette input
     $('#cmdInput').addEventListener('input', (e) => this.renderPalette(e.target.value));
@@ -371,7 +371,7 @@ const app = {
     await this.loadPersonalization();
     $('#dateChip').textContent = new Date().toLocaleDateString(state.personalization?.locale || undefined, { day: '2-digit', month: 'short', year: 'numeric' });
     this.updateStatus();
-    await this.render(this.route || 'dashboard');
+    await this.render(state.route || 'dashboard');
   },
 
   async loadPersonalization() {
@@ -642,7 +642,7 @@ const app = {
       case 'alerts': this.goto('security-alerts'); break;
       case 'datasources': this.goto('data-sources'); break;
       case 'ai': this.toggleAI(); break;
-      case 'refresh': this.render(this.route); break;
+      case 'refresh': this.render(state.route || 'dashboard'); break;
     }
   },
 
@@ -881,6 +881,7 @@ const app = {
       const mod = this.routeModule(route);
       eyebrow.textContent = mod ? mod.toUpperCase() + ' / WORKSPACE' : 'WORKSPACE';
     }
+    this.updatePrintHeader(route);
     $('#pageBody').innerHTML = `<div style="padding:40px;display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--muted)"><img src="${document.body.classList.contains('light') ? '/img/logo-light.svg?v=1' : '/img/logo.svg?v=8'}" style="width:38px;height:38px;opacity:.9" alt="NexHigh"><div class="spinner"></div><div>Loading your books...</div></div>`;
     $('#pageActions').innerHTML = '';
     // Active state in navigation tree
@@ -892,9 +893,33 @@ const app = {
     try {
       await this.renderPage(route);
     } catch (e) {
-      $('#pageBody').innerHTML = `<div class="empty">Error: ${esc(e.message)}</div>`;
+      $('#pageBody').innerHTML = `
+        <div class="error-state" role="alert">
+          <div class="error-icon"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg></div>
+          <div class="error-title">This page could not be loaded</div>
+          <p class="error-message">${esc(e.message || 'The server did not respond.')}</p>
+          <div class="error-actions">
+            <button class="btn ghost" onclick="app.goto('dashboard')">Go to dashboard</button>
+            <button class="btn solid" onclick="app.render('${escJs(route)}')">Try again</button>
+          </div>
+        </div>`;
       toast(e.message, 'error');
     }
+  },
+
+  // Printed pages carry an official letterhead: product, company, report and
+  // generation time, so a printout is self-describing once it leaves the screen.
+  updatePrintHeader(route) {
+    const head = $('#printHead');
+    const foot = $('#printFoot');
+    if (!head) return;
+    const c = state.companies.find(x => x.id === state.companyId);
+    const when = new Date();
+    head.innerHTML = `
+      <div class="print-brand">NexHigh Accounts</div>
+      <div class="print-company">${esc(c ? c.name : 'No company selected')}</div>
+      <div class="print-meta">${esc(this.pageTitle(route))}${c && c.books_beginning_from ? ` · Books from ${esc(fmtDate(c.books_beginning_from))}` : ''} · Generated ${esc(when.toLocaleString())}</div>`;
+    if (foot) foot.innerHTML = `<span>NexHigh Accounts · confidential accounting document</span><span>${esc(c ? c.name : '')}</span>`;
   },
 
   // ---------- Status bar ----------

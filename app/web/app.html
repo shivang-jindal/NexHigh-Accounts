@@ -165,10 +165,14 @@
       </div>
       <div class="dropdown" id="menuSettings" style="display:none">
         <button onclick="app.toggleFeaturePanel()"><span class="menu-label"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>Features &amp; Settings</span><small>F11</small></button>
-        <button onclick="app.openShortcutEditor()"><span class="menu-label"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"></use></svg>Customize Shortcuts</span><small>Ctrl+K</small></button>
-        <button onclick="app.goto('data-sources')"><span class="menu-label"><svg class="icon" aria-hidden="true"><use href="#i-cloud"></use></svg>Cloud Data Sources</span></button>
+        <button onclick="app.goto('personalized')"><span class="menu-label"><svg class="icon" aria-hidden="true"><use href="#i-star"></use></svg>Preferences</span></button>
+        <button onclick="app.openShortcutEditor()"><span class="menu-label"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"></use></svg>Keyboard Shortcuts</span><small>Ctrl+K</small></button>
+        <hr>
         <button onclick="app.goto('users')"><span class="menu-label"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg>Users</span></button>
         <button onclick="app.goto('security-alerts')"><span class="menu-label"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>Security Alerts</span></button>
+        <button onclick="app.goto('master-password')"><span class="menu-label"><svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>Master Password</span></button>
+        <hr>
+        <button onclick="app.goto('data-sources')"><span class="menu-label"><svg class="icon" aria-hidden="true"><use href="#i-cloud"></use></svg>Cloud Data Sources</span></button>
       </div>
     </header>
 
@@ -335,6 +339,7 @@
       <main class="workarea">
         <div class="tabbar" id="tabbar" role="tablist" aria-label="Open pages"></div>
         <div class="contentpanel">
+          <div class="print-head" id="printHead" aria-hidden="true"></div>
           <div class="page-head">
             <div class="page-heading">
               <div class="eyebrow" id="pageEyebrow">Workspace</div>
@@ -344,6 +349,7 @@
             <div class="page-actions" id="pageActions"></div>
           </div>
           <div class="page-body" id="pageBody"></div>
+          <div class="print-foot" id="printFoot" aria-hidden="true"></div>
         </div>
       </main>
     </div>
